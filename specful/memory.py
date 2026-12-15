@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 from pathlib import Path
 import re
 import sys
 from typing import Any, Protocol
 
-from specful._utils import load_toml_file
+from specful._utils import AGENT_ENV_DENYLIST, load_toml_file
 from specful.agents import Attempt
 from specful.errors import SpecfulMemoryError
 from specful.graders import Grader, leaked_strings, problem_folder
@@ -29,9 +30,13 @@ _CHECKPOINT_RE = re.compile(r"^checkpoint: ([0-9a-f]{6,64}|[0-9A-HJKMNP-TV-Z]{26
 _LINE_BREAK_RE = re.compile(r"\r\n|\r|\n")
 NO_ANSWER = "NONE"
 RECALL_SYSTEM_PROMPT = (
-    "Answer the question using only the provided context, in one or two short "
-    f"sentences. If the context contains nothing relevant to the question, reply "
-    f"with exactly: {NO_ANSWER}"
+    "Answer the question from the provided context in one or two short sentences. "
+    "The context may hold Specful review lessons: in a '[specful lesson]' record "
+    "with 'verdict: rejected', each '- ' line is a check the rejected attempt "
+    "failed. "
+    "If the context answers it only in part, say what the context does show. "
+    f"Reply with exactly {NO_ANSWER} only when the context has nothing to do with "
+    "the question."
 )
 
 
@@ -46,10 +51,22 @@ class CogneeMemory:
     """Memory backed by the cognee package (graph + vector index)."""
 
     def __init__(self) -> None:
+        # Cognee's session memory replays earlier answers to similar questions
+        # (even across processes); Specful wants fresh answers from the graph.
+        # (A CACHING line in .env still wins: Cognee lets .env override.)
+        before = dict(os.environ)
+        os.environ["CACHING"] = "false"
         try:
             import cognee  # noqa: PLC0415 - the only place cognee is imported
         except ImportError as exc:
             raise SpecfulMemoryError("cognee is not installed") from exc
+        finally:
+            # Importing cognee loads .env (the LLM key) into os.environ, even
+            # when the import then fails. Agents started later in this
+            # process must not inherit anything it, or Specful, added.
+            AGENT_ENV_DENYLIST.update(
+                name for name, value in os.environ.items() if before.get(name) != value
+            )
         self._cognee = cognee
 
     def _call(self, coro_factory) -> Any:

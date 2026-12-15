@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -169,6 +170,34 @@ class MemoryFunctionTests(unittest.TestCase):
             with self.subTest(kind=kind, body=body), self.assertRaises(SpecfulMemoryError):
                 remember_file(memory, self.project, kind, path)
         self.assertEqual(len(memory.data["demo-checkpoints"]), 2)
+
+    def test_cognee_env_is_kept_from_agents(self) -> None:
+        """Importing cognee loads .env into os.environ; those names are denylisted."""
+        from specful._utils import AGENT_ENV_DENYLIST
+        with tempfile.TemporaryDirectory() as fake:
+            Path(fake, "cognee.py").write_text("import os\nos.environ['FAKE_LLM_API_KEY'] = 'k'\n")
+            with mock.patch.dict(sys.modules), mock.patch.object(sys, "path", [fake, *sys.path]), \
+                    mock.patch.dict(os.environ), \
+                    mock.patch("specful.memory.AGENT_ENV_DENYLIST", set()) as deny:
+                sys.modules.pop("cognee", None)
+                os.environ["CACHING"] = "true"  # forced off anyway
+                CogneeMemory()
+                self.assertEqual(os.environ["CACHING"], "false")
+                self.assertIn("FAKE_LLM_API_KEY", deny)
+                self.assertIn("CACHING", deny)
+        self.assertNotIn("FAKE_LLM_API_KEY", AGENT_ENV_DENYLIST)
+
+    def test_failed_import_still_records_loaded_env(self) -> None:
+        with tempfile.TemporaryDirectory() as fake:
+            Path(fake, "cognee.py").write_text(
+                "import os\nos.environ['HALF_LOADED_KEY'] = 'k'\nimport no_such_module_xyz\n")
+            with mock.patch.dict(sys.modules), mock.patch.object(sys, "path", [fake, *sys.path]), \
+                    mock.patch.dict(os.environ), \
+                    mock.patch("specful.memory.AGENT_ENV_DENYLIST", set()) as deny:
+                sys.modules.pop("cognee", None)
+                with self.assertRaises(SpecfulMemoryError):
+                    CogneeMemory()
+                self.assertIn("HALF_LOADED_KEY", deny)
 
     def test_cognee_missing(self) -> None:
         with mock.patch.dict(sys.modules, {"cognee": None}):

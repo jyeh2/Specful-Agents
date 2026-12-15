@@ -12,7 +12,7 @@ import subprocess
 import threading
 import time
 
-from specful._utils import is_valid_id, load_toml_file, utc_now_iso
+from specful._utils import AGENT_ENV_DENYLIST, is_valid_id, load_toml_file, utc_now_iso
 from specful.errors import AgentError
 from specful.graders import Grader
 from specful.project import Project
@@ -110,7 +110,10 @@ def load_agents(config_path: str | Path) -> dict[str, AgentConfig]:
 def _agent_env(project: Project) -> dict[str, str]:
     env = dict(os.environ)
     env.update(project.env)
-    return {k: v for k, v in env.items() if not k.startswith("SPECFUL_")}
+    return {
+        k: v for k, v in env.items()
+        if not k.startswith("SPECFUL_") and k not in AGENT_ENV_DENYLIST
+    }
 
 
 def _fill(command: list[str], prompt: str, prompt_file: Path) -> list[str]:
