@@ -18,8 +18,9 @@ from urllib.parse import parse_qs, urlparse
 
 from specful._utils import is_valid_id
 from specful.agents import load_agents
+from specful._utils import load_toml_file
 from specful.config import load_paths
-from specful.graders import GraderStore, leaked_strings
+from specful.graders import GraderStore, leaked_strings, problem_folder
 from specful.memory import load_hints
 from specful.validate import load_report
 from specful.errors import SpecfulError
@@ -217,16 +218,20 @@ class DashboardBackend:
             grader = GraderStore(graders_root, project).load(problem_id)
             hints = load_hints(grader)
             report = load_report(graders_root, problem_id)
+            # Optional [predicates]: a public, formal statement per test, for display only.
+            table = load_toml_file(problem_folder(grader) / "grader.toml", SpecfulError).get("predicates")
+            predicates = {k: v for k, v in (table or {}).items() if isinstance(v, str)} if isinstance(table, dict) else {}
         except SpecfulError as exc:
             return HTTPStatus.BAD_REQUEST, {"error": str(exc)}
         old = report.results if report else {}
         tests = [
-            {"test": t, "kind": kind, "old": old.get(t, ""), "hint": hints.get(t, "")}
+            {"test": t, "kind": kind, "old": old.get(t, ""), "hint": hints.get(t, ""),
+             "predicate": predicates.get(t, "")}
             for kind, names in (("behaviour", grader.behaviour_tests), ("target", grader.target_tests))
             for t in names
         ]
         code = problem_code(project.path, grader)
-        public_text = "\n".join([grader.prompt, *hints.values()])
+        public_text = "\n".join([grader.prompt, *hints.values(), *predicates.values()])
         leaks = leaked_strings(public_text, grader.all_tests, grader.files)
         return HTTPStatus.OK, {
             "id": grader.problem_id,
