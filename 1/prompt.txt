@@ -1,0 +1,6 @@
+<pasted_content id="d153">
+Build Track 1, the core, as noted in HANDOFF.md. I'm giving you ownership of specful/ and tests/ for this, and agy will hold off. Create the 
+branch feat/core-and-memory. Start from agy's untracked brief 1 files: review them against tasks/01-project-connector.md and keep them if they
+fit. Then build briefs 2–7 in order, MVP first: problems, validate, run, report, show end to end. Then brief 9 (specful/memory.py), using 
+memory_app.py as a reference. Write your own tests in tests/, and commit after each brief.
+</pasted_content id="d153">
