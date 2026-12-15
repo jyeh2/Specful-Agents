@@ -438,6 +438,16 @@
     .diff-add { color: #bbf7d0; background: rgba(34, 197, 94, 0.16); }
     .diff-del { color: #fecaca; background: rgba(239, 68, 68, 0.16); }
 
+    /* Spec panel */
+    .spec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .spec-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); margin-bottom: 8px; }
+    .spec-prompt { max-height: 300px; }
+    .spec-tests { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .spec-tests th, .spec-tests td { padding: 6px 8px; }
+    .spec-hints { font-size: 13px; padding-left: 18px; }
+    .leak-ok { color: #15803d; font-weight: 700; }
+    .leak-bad { color: #b91c1c; font-weight: 700; }
+
     /* Right context rail */
     .rail { display: grid; gap: 20px; }
 
@@ -512,6 +522,28 @@
 
     <!-- Primary Review Pane -->
     <section class="pane">
+      <div class="pane-section" id="spec-section" style="display: none;">
+        <div class="section-head">
+          <h2>Spec</h2>
+          <span id="spec-status" class="mono muted"></span>
+        </div>
+        <div class="spec-grid">
+          <div class="spec-col">
+            <div class="spec-label">What the agent sees</div>
+            <pre id="spec-prompt" class="spec-prompt"></pre>
+          </div>
+          <div class="spec-col">
+            <div class="spec-label">What stays hidden: the grader</div>
+            <table class="spec-tests">
+              <thead><tr><th>Kind</th><th>Hidden test</th><th>Old code</th></tr></thead>
+              <tbody id="spec-tests-body"></tbody>
+            </table>
+            <div class="spec-label" style="margin-top: 14px;">Public hints (lessons are written from these, never from test names)</div>
+            <ul id="spec-hints" class="plain-list spec-hints"></ul>
+          </div>
+        </div>
+      </div>
+
       <div class="pane-section">
         <div class="section-head">
           <div class="problem-summary">
@@ -666,16 +698,38 @@
       el.textContent = msg;
     }
 
+    // Cognee's graph database takes one process at a time, so runs, asks and
+    // feedback (which all use memory) go one after another, never together.
+    const MEMORY_ENDPOINTS = ["/api/run", "/api/ask", "/api/feedback"];
+    let memoryBusy = false;
+
     async function api(url, opts = {}) {
-      const res = await fetch(url, {
-        headers: { "Content-Type": "application/json" },
-        ...opts,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || `Request failed (${res.status})`);
+      const usesMemory = MEMORY_ENDPOINTS.some((p) => url.startsWith(p));
+      if (usesMemory) memoryBusy = true;
+      try {
+        const res = await fetch(url, {
+          headers: { "Content-Type": "application/json" },
+          ...opts,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || `Request failed (${res.status})`);
+        }
+        return data;
+      } finally {
+        if (usesMemory) memoryBusy = false;
       }
-      return data;
+    }
+
+    function guardMemoryButtons() {
+      ["run-btn", "ask-btn", "feedback-btn"].forEach((id) => {
+        $(id).addEventListener("click", (e) => {
+          if (memoryBusy) {
+            e.stopImmediatePropagation();
+            showBanner("One step at a time: wait for the current run, ask or feedback to finish.", true);
+          }
+        }, true);
+      });
     }
 
     function clearEl(el) {
@@ -923,8 +977,63 @@
       }
     }
 
+    async function loadSpec() {
+      const section = $("spec-section");
+      if (!state.selectedProblem) {
+        section.style.display = "none";
+        return;
+      }
+      let spec;
+      try {
+        spec = await api(`/api/spec?problem=${encodeURIComponent(state.selectedProblem)}`);
+      } catch (err) {
+        section.style.display = "none";
+        return;
+      }
+      section.style.display = "";
+      $("spec-prompt").textContent = spec.prompt || "(no prompt)";
+
+      const body = $("spec-tests-body");
+      clearEl(body);
+      (spec.tests || []).forEach((t) => {
+        const tr = document.createElement("tr");
+        const kind = document.createElement("td");
+        kind.textContent = t.kind;
+        const name = document.createElement("td");
+        name.className = "mono";
+        name.textContent = t.test.split(".").pop();
+        name.title = t.test;
+        const old = document.createElement("td");
+        if (t.old) old.appendChild(makeBadge(t.old, t.old));
+        else old.textContent = "-";
+        tr.append(kind, name, old);
+        body.appendChild(tr);
+      });
+
+      const hints = $("spec-hints");
+      clearEl(hints);
+      (spec.hints || []).forEach((h) => {
+        const li = document.createElement("li");
+        li.textContent = h;
+        hints.appendChild(li);
+      });
+
+      const status = $("spec-status");
+      clearEl(status);
+      const v = spec.validation;
+      const metrics = v && v.metrics ? Object.entries(v.metrics).map(([k, n]) => `${k} ${n}`).join(", ") : "";
+      const parts = [v ? (v.valid ? "validated" : "invalid") : "not validated"];
+      if (metrics) parts.push(`baseline ${metrics}`);
+      status.appendChild(document.createTextNode(parts.join(" · ") + " · "));
+      const leak = document.createElement("span");
+      leak.className = spec.leak_check.passed ? "leak-ok" : "leak-bad";
+      leak.textContent = spec.leak_check.passed ? "leak guard: passed" : `leak guard: ${spec.leak_check.count} leak(s)`;
+      status.appendChild(leak);
+    }
+
     async function loadReport() {
       if (!state.selectedProblem) return;
+      loadSpec();
       state.report = await api(`/api/report?problem=${encodeURIComponent(state.selectedProblem)}`);
       renderReport();
     }
@@ -1001,6 +1110,8 @@
       }
     });
 
+    guardMemoryButtons();
+
     $("run-btn").addEventListener("click", async () => {
       if (!state.selectedProblem) return;
       const agents = Array.from(document.querySelectorAll("#agent-checks input:checked")).map((c) => c.value);
@@ -1016,6 +1127,7 @@
           body: JSON.stringify({ problem: state.selectedProblem, agents }),
         });
         showBanner(res.output || "Run finished.");
+        state.selectedAttemptId = null; // jump to the new attempt
         await loadReport();
       } catch (err) {
         showBanner(err.message, true);

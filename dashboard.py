@@ -18,6 +18,10 @@ from urllib.parse import parse_qs, urlparse
 
 from specful._utils import is_valid_id
 from specful.agents import load_agents
+from specful.config import load_paths
+from specful.graders import GraderStore, leaked_strings
+from specful.memory import load_hints
+from specful.validate import load_report
 from specful.errors import SpecfulError
 from specful.project import load_project
 
@@ -171,6 +175,41 @@ class DashboardBackend:
         data["recalled_lessons"] = lessons
         data["transcript"] = transcript
         return HTTPStatus.OK, data
+
+    def get_spec(self, problem_id: str) -> tuple[int, Any]:
+        """The problem's spec: what the agent sees, and what the grader keeps hidden.
+
+        Hidden tests are listed by name, kind and result only; grader code and
+        file locations are never sent to the page.
+        """
+        if not is_valid_id(problem_id):
+            return HTTPStatus.BAD_REQUEST, {"error": f"invalid problem id: {problem_id!r}"}
+        try:
+            project = load_project(self.config_path)
+            graders_root, _ = load_paths(self.config_path)
+            grader = GraderStore(graders_root, project).load(problem_id)
+            hints = load_hints(grader)
+            report = load_report(graders_root, problem_id)
+        except SpecfulError as exc:
+            return HTTPStatus.BAD_REQUEST, {"error": str(exc)}
+        old = report.results if report else {}
+        tests = [
+            {"test": t, "kind": kind, "old": old.get(t, ""), "hint": hints.get(t, "")}
+            for kind, names in (("behaviour", grader.behaviour_tests), ("target", grader.target_tests))
+            for t in names
+        ]
+        public_text = "\n".join([grader.prompt, *hints.values()])
+        leaks = leaked_strings(public_text, grader.all_tests, grader.files)
+        return HTTPStatus.OK, {
+            "id": grader.problem_id,
+            "title": grader.title,
+            "base_commit": grader.base_commit,
+            "prompt": grader.prompt,
+            "hints": [h for h in hints.values() if h],
+            "tests": tests,
+            "validation": report.to_dict() if report else None,
+            "leak_check": {"passed": not leaks, "count": len(leaks)},
+        }
 
     def post_validate(self, body: dict[str, Any]) -> tuple[int, Any]:
         problem_id = body.get("problem", "")
@@ -342,6 +381,11 @@ def make_handler(backend: DashboardBackend) -> type[BaseHTTPRequestHandler]:
             if parsed.path == "/api/attempt":
                 aid = (qs.get("id") or [""])[0]
                 status, data = backend.get_attempt(aid)
+                self._send_json(status, data)
+                return
+            if parsed.path == "/api/spec":
+                pid = (qs.get("problem") or [""])[0]
+                status, data = backend.get_spec(pid)
                 self._send_json(status, data)
                 return
             if parsed.path == "/api/checkpoint":
