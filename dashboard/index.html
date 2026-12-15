@@ -427,6 +427,17 @@
       overflow-y: auto;
     }
 
+    .wrap-id { word-break: break-all; }
+
+    /* Diff view */
+    #tab-diff { white-space: pre; overflow-x: auto; max-height: 560px; padding: 8px 0; }
+    .diff-line { display: block; padding: 0 14px; }
+    .diff-file { color: #fafafa; font-weight: 700; }
+    .diff-meta { color: #71717a; }
+    .diff-hunk { color: #93c5fd; background: rgba(59, 130, 246, 0.10); }
+    .diff-add { color: #bbf7d0; background: rgba(34, 197, 94, 0.16); }
+    .diff-del { color: #fecaca; background: rgba(239, 68, 68, 0.16); }
+
     /* Right context rail */
     .rail { display: grid; gap: 20px; }
 
@@ -703,7 +714,8 @@
     function renderMeta() {
       const m = state.meta;
       $("project-badge").textContent = m.project_name || "no project";
-      $("config-badge").textContent = m.config_path;
+      $("config-badge").textContent = (m.config_path || "").split(/[\\/]/).pop();
+      $("config-badge").title = m.config_path || "";
 
       const checks = $("agent-checks");
       clearEl(checks);
@@ -713,7 +725,7 @@
         const cb = document.createElement("input");
         cb.type = "checkbox";
         cb.value = agent;
-        cb.checked = true;
+        cb.checked = false; // pick agents on purpose: some cost real LLM calls
         label.appendChild(cb);
         label.appendChild(document.createTextNode(agent));
         checks.appendChild(label);
@@ -812,6 +824,31 @@
       }
     }
 
+    function renderDiff(el, diff) {
+      clearEl(el);
+      if (!diff) {
+        el.textContent = "(no diff)";
+        return;
+      }
+      diff.replace(/\n$/, "").split("\n").forEach((line) => {
+        const span = document.createElement("span");
+        span.className = "diff-line";
+        if (line.startsWith("diff --git") || line.startsWith("+++ ") || line.startsWith("--- ")) {
+          span.classList.add("diff-file");
+        } else if (line.startsWith("@@")) {
+          span.classList.add("diff-hunk");
+        } else if (line.startsWith("+")) {
+          span.classList.add("diff-add");
+        } else if (line.startsWith("-")) {
+          span.classList.add("diff-del");
+        } else if (line.startsWith("index ")) {
+          span.classList.add("diff-meta");
+        }
+        span.textContent = line || " ";
+        el.appendChild(span);
+      });
+    }
+
     function renderAttempt() {
       const a = state.attemptData;
       $("selected-attempt-tag").textContent = a ? a.id : "none selected";
@@ -863,14 +900,15 @@
         const tdKind = document.createElement("td");
         tdKind.textContent = row.kind;
         const tdTest = document.createElement("td");
-        tdTest.className = "mono";
-        tdTest.textContent = row.test;
+        tdTest.className = "mono wrap-id";
+        tdTest.textContent = row.test.split(".").slice(-2).join(".");
+        tdTest.title = row.test;
         tr.append(tdOld, tdNew, tdKind, tdTest);
         gridBody.appendChild(tr);
       });
 
       $("tab-prompt").textContent = a.prompt_text || "(no saved prompt)";
-      $("tab-diff").textContent = a.diff || "(no diff)";
+      renderDiff($("tab-diff"), a.diff);
       $("tab-transcript").textContent = a.transcript || "(no transcript)";
     }
 
