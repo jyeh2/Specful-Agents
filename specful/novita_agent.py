@@ -20,8 +20,14 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-from specful._utils import validate_relative_path
-from specful.errors import AgentError
+# Specful runs this file as a script (python /path/specful/novita_agent.py),
+# so the repo root must be on sys.path for the specful imports below.
+_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from specful._utils import validate_relative_path  # noqa: E402
+from specful.errors import AgentError  # noqa: E402
 
 
 DEFAULT_BASE_URL = "https://api.novita.ai/openai"
