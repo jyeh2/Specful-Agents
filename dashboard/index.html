@@ -430,7 +430,8 @@
     .wrap-id { word-break: break-all; }
 
     /* Diff view */
-    #tab-diff { white-space: pre; overflow-x: auto; max-height: 560px; padding: 8px 0; }
+    #tab-diff { white-space: pre; overflow-x: auto; max-height: 560px; padding: 8px 14px; }
+    #tab-diff .diff-line { margin: 0 -14px; }
     .diff-line { display: block; padding: 0 14px; }
     .diff-file { color: #fafafa; font-weight: 700; }
     .diff-meta { color: #71717a; }
@@ -444,6 +445,9 @@
     .spec-fold > summary h2::before { content: "▸ "; color: var(--ink-muted); }
     .spec-fold[open] > summary h2::before { content: "▾ "; }
     .spec-fold[open] > summary { margin-bottom: 14px; }
+    .spec-code { white-space: pre; overflow-x: auto; max-height: 460px; padding: 8px 0; }
+    .code-line { display: block; padding: 0 14px 0 0; }
+    .code-num { display: inline-block; width: 3.2em; padding-right: 1em; text-align: right; color: #52525b; user-select: none; }
     .spec-hint { font-weight: 400; font-size: 13px; margin-left: 6px; }
     .spec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
     .spec-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); margin-bottom: 8px; }
@@ -545,6 +549,10 @@
             <div class="spec-label" style="margin-top: 14px;">Public hints (lessons are written from these, never from test names)</div>
             <ul id="spec-hints" class="plain-list spec-hints"></ul>
           </div>
+        </div>
+        <div id="spec-code-wrap" style="display: none; margin-top: 16px;">
+          <div class="spec-label">Problem code at the base commit <span id="spec-code-path" class="mono"></span></div>
+          <pre id="spec-code" class="spec-code"></pre>
         </div>
         </details>
       </div>
@@ -1008,6 +1016,32 @@
         else old.textContent = "-";
         tr.append(kind, name, old);
         body.appendChild(tr);
+      });
+
+      const codeWrap = $("spec-code-wrap");
+      const files = spec.code || [];
+      codeWrap.style.display = files.length ? "" : "none";
+      $("spec-code-path").textContent = files.map((f) => f.path).join(", ");
+      const codeEl = $("spec-code");
+      clearEl(codeEl);
+      files.forEach((f, i) => {
+        const lines = f.text.replace(/\n$/, "").split("\n");
+        if (files.length > 1) {
+          const head = document.createElement("span");
+          head.className = "diff-line diff-file";
+          head.textContent = (i ? "\n" : "") + "# " + f.path;
+          codeEl.appendChild(head);
+        }
+        lines.forEach((line, n) => {
+          const span = document.createElement("span");
+          span.className = "code-line";
+          const num = document.createElement("span");
+          num.className = "code-num";
+          num.textContent = String(n + 1);
+          span.appendChild(num);
+          span.appendChild(document.createTextNode(line || " "));
+          codeEl.appendChild(span);
+        });
       });
 
       const hints = $("spec-hints");

@@ -101,6 +101,33 @@ def list_checkpoint_files() -> list[dict[str, str]]:
     return items
 
 
+_CODE_PATH_RE = re.compile(r"`([\w./-]+\.(?:py|html|js|ts|toml|json|cfg|txt))`")
+_MAX_CODE_BYTES = 40_000
+
+
+def problem_code(project_path: Path, grader: Any, limit: int = 3) -> list[dict[str, str]]:
+    """Project files the prompt names (in backticks), as they are at the base commit.
+
+    Read-only, straight from git. Grader files are never returned: they are not
+    in the project's history, and their names are skipped as well.
+    """
+    hidden = {f.dest for f in grader.files} | {Path(str(f.src)).name for f in grader.files}
+    found: list[dict[str, str]] = []
+    for rel in dict.fromkeys(_CODE_PATH_RE.findall(grader.prompt)):
+        if len(found) >= limit:
+            break
+        if rel in hidden or Path(rel).name in hidden or rel.startswith(("/", "..")) or "/../" in rel:
+            continue
+        proc = subprocess.run(
+            ["git", "show", f"{grader.base_commit}:{rel}"],
+            cwd=project_path, capture_output=True, text=True, check=False,
+        )
+        if proc.returncode != 0 or len(proc.stdout) > _MAX_CODE_BYTES:
+            continue
+        found.append({"path": rel, "text": proc.stdout})
+    return found
+
+
 class DashboardBackend:
     """Backend service backing the Specful local web dashboard."""
 
@@ -198,6 +225,7 @@ class DashboardBackend:
             for kind, names in (("behaviour", grader.behaviour_tests), ("target", grader.target_tests))
             for t in names
         ]
+        code = problem_code(project.path, grader)
         public_text = "\n".join([grader.prompt, *hints.values()])
         leaks = leaked_strings(public_text, grader.all_tests, grader.files)
         return HTTPStatus.OK, {
@@ -209,6 +237,7 @@ class DashboardBackend:
             "tests": tests,
             "validation": report.to_dict() if report else None,
             "leak_check": {"passed": not leaks, "count": len(leaks)},
+            "code": code,
         }
 
     def post_validate(self, body: dict[str, Any]) -> tuple[int, Any]:
