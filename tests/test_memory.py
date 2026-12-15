@@ -149,13 +149,17 @@ class MemoryFunctionTests(unittest.TestCase):
         cp = self.root / "cp.md"
         cp.write_text("checkpoint: 1a2b3c4d\n\nWe chose hidden graders.\n")
         remember_file(memory, self.project, "checkpoints", cp)
-        self.assertEqual(len(memory.data["demo-checkpoints"]), 1)
+        cp.write_text("checkpoint: 01M9XNGRDQS5GBSAWFMK2ESK52\n\nWhy hidden graders.\n")
+        remember_file(memory, self.project, "checkpoints", cp)  # Entire ULID
+        self.assertEqual(len(memory.data["demo-checkpoints"]), 2)
         bad = self.root / "bad.md"
         big = self.root / "big.md"
         big.write_text("x" * (64 * 1024 + 1))
         for kind, path, body in (
             ("checkpoints", bad, "no header\n"),
             ("checkpoints", bad, "checkpoint: XYZ\n"),
+            ("checkpoints", bad, "checkpoint: 01m9xngrdqs5gbsawfmk2esk52\n"),
+            ("checkpoints", bad, "checkpoint: 01M9XNGRDQS5GBSAWFMK2ESK5I\n"),
             ("verdicts", note, None),
             ("notes", big, None),
             ("notes", self.root / "missing.md", None),
@@ -164,7 +168,7 @@ class MemoryFunctionTests(unittest.TestCase):
                 path.write_text(body)
             with self.subTest(kind=kind, body=body), self.assertRaises(SpecfulMemoryError):
                 remember_file(memory, self.project, kind, path)
-        self.assertEqual(len(memory.data["demo-checkpoints"]), 1)
+        self.assertEqual(len(memory.data["demo-checkpoints"]), 2)
 
     def test_cognee_missing(self) -> None:
         with mock.patch.dict(sys.modules, {"cognee": None}):

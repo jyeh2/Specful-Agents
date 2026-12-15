@@ -8,8 +8,10 @@ their own fake.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from pathlib import Path
 import re
+import sys
 from typing import Any, Protocol
 
 from specful._utils import load_toml_file
@@ -22,8 +24,15 @@ from specful.project import Project
 
 KINDS = ("verdicts", "notes", "checkpoints")
 MAX_FILE_BYTES = 64 * 1024
-_CHECKPOINT_RE = re.compile(r"^checkpoint: ([0-9a-f]{6,64})$")
+# Entire checkpoint ids: hex, or a 26-character ULID (Crockford base32).
+_CHECKPOINT_RE = re.compile(r"^checkpoint: ([0-9a-f]{6,64}|[0-9A-HJKMNP-TV-Z]{26})$")
 _LINE_BREAK_RE = re.compile(r"\r\n|\r|\n")
+NO_ANSWER = "NONE"
+RECALL_SYSTEM_PROMPT = (
+    "Answer the question using only the provided context, in one or two short "
+    f"sentences. If the context contains nothing relevant to the question, reply "
+    f"with exactly: {NO_ANSWER}"
+)
 
 
 class Memory(Protocol):
@@ -44,8 +53,11 @@ class CogneeMemory:
         self._cognee = cognee
 
     def _call(self, coro_factory) -> Any:
+        # Cognee and LiteLLM sometimes print to stdout (e.g. LiteLLM's error
+        # banner on a retried 503); keep stdout for Specful's own output.
         try:
-            return asyncio.run(coro_factory())
+            with contextlib.redirect_stdout(sys.stderr):
+                return asyncio.run(coro_factory())
         except SpecfulMemoryError:
             raise
         except Exception as exc:  # noqa: BLE001 - re-raised with Cognee's message
@@ -64,9 +76,13 @@ class CogneeMemory:
             names = await self._existing(list(datasets))
             if not names:
                 return []
-            return await self._cognee.recall(query, datasets=names)
+            return await self._cognee.recall(
+                query, datasets=names, system_prompt=RECALL_SYSTEM_PROMPT
+            )
 
-        return [_result_text(r) for r in self._call(go) or []]
+        texts = [_result_text(r) for r in self._call(go) or []]
+        # Cognee answers once per dataset; drop the datasets with nothing to say.
+        return [t for t in texts if t.strip().rstrip(".").upper() != NO_ANSWER]
 
     def improve(self, text: str, dataset: str) -> None:
         async def go():
