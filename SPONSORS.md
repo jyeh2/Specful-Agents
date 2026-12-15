@@ -1,11 +1,13 @@
-# Sponsors: possible fits (nothing integrated yet)
+# Sponsors and how Specful uses them
 
-Tracks aren't announced. These are ideas to check against the real track
-descriptions once they're out.
+Updated 2026-12-15 from the official problem statement. **Track 4: AI Code
+Review and Governance.** Cognee and Entire are required for every team; Snyk
+is a bonus (5% of the score).
 
 | Sponsor | What it does (check this) | Possible fit |
 |---|---|---|
-| **Entire** | Records coding-agent sessions (prompts, transcripts) next to the git commits they produce. | Show which agent, prompt and session produced each fix. This would replace the hand-written case-study log. |
-| **Snyk** | Security scanning of code and dependencies (CLI, MCP server). | Add a security gate to the acceptance check: a fix must not introduce new findings. Could also turn findings into specs, as the S/A/E/H/AC security items in the example were. |
-| **AIsa** | Confirmed sponsor; product details still to fill in. | TBD |
-| **Ludyte** | Confirmed sponsor; product details still to fill in. | TBD |
+| **Cognee** (required) | Graph + vector memory: `remember`, `recall`, `improve`, `forget`; MCP server. | **The memory** (`tasks/09-memory.md`, `DESIGN.md` 7c): lessons from verdicts, incident notes and Entire checkpoint excerpts, recalled into agent prompts and `specful ask`; `feedback` uses `improve`. Stretch: MCP server, review ontology. |
+| **Entire** (required) | Links coding-agent sessions to commits as checkpoints (`refs/entire/checkpoints/`), with `checkpoint explain`, `search`, Trails. | **How Specful was built** (`DESIGN.md` 7d): one decision checkpoint in the demo, and its excerpt loaded into Cognee so Specful can explain its own development. Stretch: a Trail with review agents. Checkpoints are public, so keep graders and HKN out of tracked sessions. |
+| **Snyk** | Security scanning of code and dependencies (CLI, MCP server). | **Chosen 2026-12-15: "Snyk finding → verified agent fix"** (`tasks/08-security.md`). Snyk finds the issue, an agent fixes it, and the judge accepts only when the finding is gone, no new finding appeared, and behaviour is unchanged. Later: safe dependency upgrades, and comparing what Snyk finds with what manual review found (for the pitch). Now a **stretch goal**. Required either way: scan this repo with Snyk and fix the findings. |
+| **AIsa** | Not in the problem statement. | None planned. |
+| **Ludyte** | Not in the problem statement. | None planned. |
