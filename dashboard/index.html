@@ -461,6 +461,9 @@
       background: var(--accent-tint); border-left: 3px solid var(--accent);
       border-radius: 4px; padding: 8px 10px; font-size: 13px; line-height: 1.45; color: var(--ink);
     }
+    .graph-links { display: flex; gap: 10px; align-items: baseline; font-size: 13px; margin: -2px 0 10px; }
+    .graph-link { color: var(--accent); font-weight: 600; text-decoration: none; }
+    .graph-link:hover { text-decoration: underline; }
     .pred-eq {
       display: block; margin-top: 4px; padding: 6px 8px; border-radius: 4px;
       background: #14161a; color: #e4e4e7; font-family: var(--mono); font-size: 12.5px;
@@ -682,6 +685,11 @@
             <button class="quick-btn" data-q="Why was the first fix rejected?">Why was Run 1 rejected?</button>
             <button class="quick-btn" data-q="Why does Specful isolate grader tests from agents, and which checkpoint explains it?">How Specful was built</button>
           </div>
+          <div class="graph-links">
+            <span class="muted">Knowledge graph:</span>
+            <a class="graph-link" data-kind="verdicts" href="/graph?kind=verdicts" target="_blank" rel="noopener">review lessons</a>
+            <a class="graph-link" data-kind="checkpoints" href="/graph?kind=checkpoints" target="_blank" rel="noopener">Entire checkpoint</a>
+          </div>
 
           <div class="input-row">
             <input id="ask-input" type="text" placeholder="Ask Cognee memory a question…" />
@@ -762,6 +770,17 @@
       } finally {
         if (usesMemory) memoryBusy = false;
       }
+    }
+
+    function guardGraphLinks() {
+      document.querySelectorAll(".graph-link").forEach((a) => {
+        a.addEventListener("click", (e) => {
+          if (memoryBusy) {
+            e.preventDefault();
+            showBanner("One step at a time: wait for the current run, ask or feedback to finish.", true);
+          }
+        });
+      });
     }
 
     function guardMemoryButtons() {
@@ -1272,6 +1291,7 @@
     });
 
     guardMemoryButtons();
+    guardGraphLinks();
 
     $("run-btn").addEventListener("click", async () => {
       if (!state.selectedProblem) return;

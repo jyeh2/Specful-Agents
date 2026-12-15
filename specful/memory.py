@@ -116,6 +116,22 @@ class CogneeMemory:
         self._call(go)
 
 
+    def visualize(self, dataset: str, path: Path) -> bool:
+        """Draw the dataset's knowledge graph as a self-contained HTML page.
+
+        Returns False (and writes nothing) when the dataset does not exist yet.
+        """
+        async def go():
+            if not await self._existing([dataset]):
+                return False
+            await self._cognee.visualize_graph(
+                destination_file_path=str(path), dataset=dataset, full=True
+            )
+            return True
+
+        return bool(self._call(go))
+
+
 def _result_text(result: Any) -> str:
     if isinstance(result, str):
         return result

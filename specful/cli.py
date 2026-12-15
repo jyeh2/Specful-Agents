@@ -334,6 +334,17 @@ def cmd_forget(ctx: Context, args) -> int:
     return 0
 
 
+def cmd_graph(ctx: Context, args) -> int:
+    dataset = dataset_name(ctx.project, args.kind)
+    out = Path(args.out) if args.out else ctx.work / f"graph-{args.kind}.html"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if not ctx.memory.visualize(dataset, out):
+        _out(clean(f"{dataset} is empty: nothing to draw"))
+        return 1
+    _out(clean(str(out)))
+    return 0
+
+
 def _read_text(path: Path, what: str) -> str:
     try:
         return path.read_text(encoding="utf-8", errors="replace")
@@ -394,6 +405,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("attempt")
     p.add_argument("note")
     p.set_defaults(func=cmd_feedback)
+
+    p = sub.add_parser("graph", parents=[common], help="draw a memory dataset's knowledge graph (HTML)")
+    p.add_argument("kind", nargs="?", default="verdicts", help="verdicts, notes or checkpoints")
+    p.add_argument("--out", help="output file (default: <work>/graph-<kind>.html)")
+    p.set_defaults(func=cmd_graph)
 
     p = sub.add_parser("forget", parents=[common], help="clear one memory dataset")
     p.add_argument("kind", help="verdicts, notes or checkpoints")

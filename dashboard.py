@@ -6,6 +6,7 @@ Runs strictly on 127.0.0.1 and delegates all actions to `python -m specful`.
 from __future__ import annotations
 
 import argparse
+import html
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -204,6 +205,21 @@ class DashboardBackend:
         data["transcript"] = transcript
         return HTTPStatus.OK, data
 
+    def get_graph(self, kind: str) -> tuple[int, bytes | dict[str, Any]]:
+        """Cognee's knowledge graph for one memory dataset, as an HTML page."""
+        if kind not in ("verdicts", "notes", "checkpoints"):
+            return HTTPStatus.BAD_REQUEST, {"error": f"unknown memory kind: {kind!r}"}
+        try:
+            _, work = load_paths(self.config_path)
+        except SpecfulError as exc:
+            return HTTPStatus.BAD_REQUEST, {"error": str(exc)}
+        out = work / f"graph-{kind}.html"
+        rc, stdout, err = run_specful(self.config_path, ["graph", kind, "--out", str(out)])
+        if rc != 0 or not out.is_file():
+            msg = (stdout.strip() or err.strip().splitlines()[-1:] or ["graph failed"])
+            return HTTPStatus.NOT_FOUND, {"error": msg if isinstance(msg, str) else msg[0]}
+        return HTTPStatus.OK, out.read_bytes()
+
     def get_spec(self, problem_id: str) -> tuple[int, Any]:
         """The problem's spec: what the agent sees, and what the grader keeps hidden.
 
@@ -399,6 +415,28 @@ def make_handler(backend: DashboardBackend) -> type[BaseHTTPRequestHandler]:
             qs = parse_qs(parsed.query)
             if parsed.path == "/":
                 self._send_html()
+                return
+            if parsed.path == "/graph":
+                status, data = backend.get_graph((qs.get("kind") or ["verdicts"])[0])
+                if isinstance(data, bytes):
+                    self.send_response(status)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(data)
+                else:
+                    page = (
+                        "<!DOCTYPE html><meta charset=utf-8><title>Memory graph</title>"
+                        "<body style='font:15px system-ui;padding:40px'><h2>No graph yet</h2><p>"
+                        + html.escape(str(data.get("error", "")))
+                        + "</p><p>Run an agent first, then reload this page.</p>"
+                    ).encode("utf-8")
+                    self.send_response(status)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(page)))
+                    self.end_headers()
+                    self.wfile.write(page)
                 return
             if parsed.path == "/api/meta":
                 self._send_json(HTTPStatus.OK, backend.get_meta())
