@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Specful — Code Review &amp; Memory Workbench</title>
+  <style>
+    :root {
+      --shell: #18181b;
+      --shell-border: #2e2e34;
+      --shell-text: #fafaf9;
+      --shell-muted: #b4b4bd;
+
+      --ground: #f3f2ee;
+      --surface: #ffffff;
+      --surface-alt: #f9f8f5;
+      --rule: #dcd9d0;
+      --rule-strong: #c2beb2;
+
+      --ink: #18181b;
+      --ink-secondary: #4a4a52;
+      --ink-muted: #66666f;
+
+      --accent: #1d4ed8;
+      --accent-hover: #1e40af;
+      --accent-tint: #eff4ff;
+
+      --ok-ink: #166534;
+      --ok-bg: #ecfdf5;
+      --ok-rule: #bbf7d0;
+
+      --bad-ink: #991b1b;
+      --bad-bg: #fef2f2;
+      --bad-rule: #fecaca;
+
+      --warn-ink: #854d0e;
+      --warn-bg: #fefce8;
+      --warn-rule: #fde047;
+
+      --mem-ink: #0f5257;
+      --mem-bg: #f0f9f9;
+      --mem-rule: #b8dedf;
+
+      --sans: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      --mono: "JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    ::selection {
+      background: #dbeafe;
+      color: #1e3a8a;
+    }
+
+    body {
+      margin: 0;
+      background: var(--ground);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+    .mono { font-family: var(--mono); font-size: 12.5px; }
+    .muted { color: var(--ink-muted); font-size: 13px; }
+
+    /* Top shell bar */
+    .shell-bar {
+      background: var(--shell);
+      color: var(--shell-text);
+      border-bottom: 1px solid var(--shell-border);
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .shell-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 14px;
+    }
+
+    .brand {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--shell-text);
+      margin: 0;
+    }
+
+    .shell-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+      color: var(--shell-muted);
+    }
+
+    .shell-sep { color: #52525b; }
+
+    .shell-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Form controls */
+    select, input[type="text"], button {
+      font-family: inherit;
+      font-size: 13.5px;
+      border-radius: 5px;
+      border: 1px solid var(--rule-strong);
+      background: var(--surface);
+      color: var(--ink);
+      padding: 6px 11px;
+      line-height: 1.35;
+    }
+
+    .shell-bar select, .shell-bar button {
+      background: #27272c;
+      border-color: #3f3f46;
+      color: var(--shell-text);
+    }
+
+    .shell-bar button:hover:not(:disabled) {
+      background: #323239;
+      border-color: #52525b;
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      transition: background-color 120ms ease-out, border-color 120ms ease-out;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--surface-alt);
+      border-color: var(--ink-muted);
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    button:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    input[type="text"]::placeholder {
+      color: var(--ink-muted);
+      opacity: 1;
+    }
+
+    /* Status badges (compact, square-ish engineering tags) */
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      border: 1px solid var(--rule);
+      background: var(--surface-alt);
+      color: var(--ink-secondary);
+      white-space: nowrap;
+    }
+
+    .badge.valid, .badge.accepted, .badge.pass {
+      color: var(--ok-ink);
+      background: var(--ok-bg);
+      border-color: var(--ok-rule);
+    }
+
+    .badge.invalid, .badge.rejected, .badge.fail, .badge.error {
+      color: var(--bad-ink);
+      background: var(--bad-bg);
+      border-color: var(--bad-rule);
+    }
+
+    .badge.no-fix, .badge.not-validated, .badge.skip {
+      color: var(--warn-ink);
+      background: var(--warn-bg);
+      border-color: var(--warn-rule);
+    }
+
+    .badge.memory {
+      color: var(--mem-ink);
+      background: var(--mem-bg);
+      border-color: var(--mem-rule);
+    }
+
+    /* Main workbench grid */
+    .workbench {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(340px, 0.95fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 1020px) {
+      .workbench { grid-template-columns: 1fr; }
+    }
+
+    .banner {
+      grid-column: 1 / -1;
+      display: none;
+      padding: 10px 14px;
+      border-radius: 5px;
+      border: 1px solid var(--rule-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 13px;
+    }
+
+    .banner.show { display: block; }
+    .banner.err {
+      background: var(--bad-bg);
+      border-color: var(--bad-rule);
+      color: var(--bad-ink);
+    }
+
+    .pane {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+    }
+
+    .pane-section {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .pane-section:last-child { border-bottom: none; }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .section-head h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+    }
+
+    .problem-summary {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .problem-summary h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    .run-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .agent-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border: 1px solid var(--rule);
+      border-radius: 5px;
+      background: var(--surface-alt);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .agent-check input { margin: 0; accent-color: var(--accent); }
+
+    /* Ledger table */
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--rule);
+      vertical-align: middle;
+    }
+
+    th {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+      background: var(--surface-alt);
+    }
+
+    #attempts-body tr {
+      cursor: pointer;
+      transition: background-color 100ms ease-out;
+    }
+
+    #attempts-body tr:hover { background: var(--surface-alt); }
+    #attempts-body tr.selected { background: var(--accent-tint); }
+    #attempts-body tr.selected td:first-child {
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    /* Tabs */
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      border-bottom: 1px solid var(--rule);
+      margin-bottom: 14px;
+    }
+
+    .tab-btn {
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      background: transparent;
+      color: var(--ink-secondary);
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .tab-btn:hover {
+      background: var(--surface-alt);
+      color: var(--ink);
+    }
+
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: transparent;
+    }
+
+    /* Signature move: Memory Injection Ledger */
+    .memory-ledger {
+      border: 1px solid var(--mem-rule);
+      background: var(--mem-bg);
+      border-radius: 5px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+    }
+
+    .memory-ledger-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .memory-ledger-head h3 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--mem-ink);
+    }
+
+    .plain-list {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--ink);
+      font-size: 13px;
+    }
+
+    .plain-list li { margin-bottom: 4px; }
+    .plain-list li:last-child { margin-bottom: 0; }
+
+    /* Code / log surfaces */
+    pre {
+      margin: 0;
+      padding: 12px 14px;
+      border-radius: 5px;
+      background: #14161a;
+      color: #e4e4e7;
+      border: 1px solid #27272a;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+
+    /* Right context rail */
+    .rail { display: grid; gap: 20px; }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .input-row input { flex: 1; min-width: 0; }
+
+    .quick-queries {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .quick-btn {
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 9px;
+      background: var(--surface-alt);
+      border-color: var(--rule);
+      color: var(--ink-secondary);
+    }
+
+    .answer-stack {
+      margin-top: 12px;
+      border-top: 1px solid var(--rule);
+    }
+
+    .answer-row {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--rule);
+      font-size: 13.5px;
+      white-space: pre-wrap;
+      color: var(--ink);
+    }
+
+    .answer-row:last-child { border-bottom: none; padding-bottom: 0; }
+
+    .dataset-line {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--mem-ink);
+    }
+  </style>
+</head>
+<body>
+  <header class="shell-bar">
+    <div class="shell-left">
+      <h1 class="brand">Specful</h1>
+      <div class="shell-meta">
+        <span>Track 4 · Code Review &amp; Memory</span>
+        <span class="shell-sep">/</span>
+        <span id="project-badge" class="mono">loading</span>
+        <span class="shell-sep">/</span>
+        <span id="config-badge" class="mono"></span>
+      </div>
+    </div>
+    <div class="shell-controls">
+      <select id="problem-select" aria-label="Problem"></select>
+      <span id="validation-badge" class="badge not-validated">not-validated</span>
+      <button id="validate-btn">Validate Grader</button>
+      <button id="refresh-btn">Refresh</button>
+    </div>
+  </header>
+
+  <main class="workbench">
+    <div id="banner" class="banner" role="status"></div>
+
+    <!-- Primary Review Pane -->
+    <section class="pane">
+      <div class="pane-section">
+        <div class="section-head">
+          <div class="problem-summary">
+            <h2 id="problem-title">No problem selected</h2>
+            <span id="validation-reasons" class="muted mono"></span>
+          </div>
+          <div class="run-controls">
+            <div id="agent-checks" class="run-controls"></div>
+            <button id="run-btn" class="primary">Run Agents</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Attempt</th>
+                <th>Agent</th>
+                <th>Status</th>
+                <th>Verdict</th>
+                <th>Behaviour</th>
+                <th>Target</th>
+                <th>Metrics</th>
+                <th>Duration</th>
+              </tr>
+            </thead>
+            <tbody id="attempts-body"></tbody>
+          </table>
+        </div>
+        <div id="no-attempts" class="muted" style="margin-top: 10px; display: none;">
+          No attempts recorded yet. Validate the grader and run an agent to compare old vs. new behaviour.
+        </div>
+      </div>
+
+      <div class="pane-section">
+        <div class="section-head">
+          <h2>Attempt Review &amp; Injected Memory</h2>
+          <span id="selected-attempt-tag" class="mono muted">none selected</span>
+        </div>
+
+        <div id="memory-box" class="memory-ledger" style="display: none;">
+          <div class="memory-ledger-head">
+            <h3 id="memory-box-title">Recalled Cognee Lessons</h3>
+            <span class="badge memory">runtime recall</span>
+          </div>
+          <ul id="memory-lessons" class="plain-list"></ul>
+        </div>
+
+        <div class="tab-bar" role="tablist">
+          <button class="tab-btn active" data-tab="overview">Grid &amp; Reasons</button>
+          <button class="tab-btn" data-tab="prompt">Agent Prompt</button>
+          <button class="tab-btn" data-tab="diff">Diff</button>
+          <button class="tab-btn" data-tab="transcript">Transcript</button>
+        </div>
+
+        <div id="tab-overview">
+          <ul id="verdict-reasons" class="plain-list" style="margin-bottom: 12px;"></ul>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Old</th>
+                  <th>New</th>
+                  <th>Kind</th>
+                  <th>Test</th>
+                </tr>
+              </thead>
+              <tbody id="grid-body"></tbody>
+            </table>
+          </div>
+        </div>
+        <pre id="tab-prompt" style="display: none;"></pre>
+        <pre id="tab-diff" style="display: none;"></pre>
+        <pre id="tab-transcript" style="display: none;"></pre>
+      </div>
+    </section>
+
+    <!-- Context Rail: Cognee Memory & Entire Provenance -->
+    <aside class="rail">
+      <section class="pane">
+        <div class="pane-section">
+          <div class="section-head" style="margin-bottom: 6px;">
+            <h2>Cognee Memory</h2>
+            <span id="dataset-tags" class="dataset-line"></span>
+          </div>
+          <p class="muted" style="margin: 0 0 10px;">
+            Query across review verdicts, sample incident notes, and Entire checkpoint excerpts.
+          </p>
+
+          <div class="quick-queries">
+            <button class="quick-btn" data-q="Why was the first fix rejected?">Why was Run 1 rejected?</button>
+            <button class="quick-btn" data-q="What did the incident note warn about?">Incident note</button>
+            <button class="quick-btn" data-q="Why does Specful isolate grader tests from agents, and which checkpoint explains it?">How Specful was built</button>
+          </div>
+
+          <div class="input-row">
+            <input id="ask-input" type="text" placeholder="Ask Cognee memory a question…" />
+            <button id="ask-btn" class="primary">Ask</button>
+          </div>
+          <div id="ask-results" class="answer-stack" style="display: none;"></div>
+        </div>
+
+        <div class="pane-section">
+          <div class="section-head" style="margin-bottom: 6px;">
+            <h2>Review Feedback</h2>
+            <span class="mono muted">cognee improve</span>
+          </div>
+          <div class="input-row">
+            <input id="feedback-input" type="text" placeholder="Add feedback for the selected attempt…" />
+            <button id="feedback-btn">Save</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="pane">
+        <div class="pane-section">
+          <div class="section-head" style="margin-bottom: 6px;">
+            <h2>Entire Decision Checkpoint</h2>
+            <span class="mono muted">entire checkpoint explain</span>
+          </div>
+          <div id="checkpoint-chips" class="quick-queries"></div>
+          <div class="input-row" style="margin-bottom: 10px;">
+            <input id="checkpoint-input" type="text" placeholder="Checkpoint ID (e.g. 01M9XJK… or commit hex)" />
+            <button id="checkpoint-btn">Explain</button>
+          </div>
+          <pre id="checkpoint-output">Enter a checkpoint ID to view the saved excerpt and `entire checkpoint explain` output.</pre>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script>
+    const state = {
+      meta: null,
+      problems: [],
+      selectedProblem: null,
+      report: null,
+      selectedAttemptId: null,
+      attemptData: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function showBanner(msg, isError = false) {
+      const el = $("banner");
+      if (!msg) {
+        el.className = "banner";
+        el.textContent = "";
+        return;
+      }
+      el.className = isError ? "banner show err" : "banner show";
+      el.textContent = msg;
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { "Content-Type": "application/json" },
+        ...opts,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || `Request failed (${res.status})`);
+      }
+      return data;
+    }
+
+    function clearEl(el) {
+      while (el.firstChild) el.removeChild(el.firstChild);
+    }
+
+    function makeBadge(text, extraClass = "") {
+      const span = document.createElement("span");
+      span.className = `badge ${extraClass}`.trim();
+      span.textContent = text;
+      return span;
+    }
+
+    function countKind(verdict, kind) {
+      if (!verdict || !Array.isArray(verdict.grid)) return "-";
+      const rows = verdict.grid.filter((r) => r.kind === kind);
+      if (!rows.length || rows.every((r) => r.new === "not-run")) return "-";
+      const passed = rows.filter((r) => r.new === "pass").length;
+      return `${passed}/${rows.length}`;
+    }
+
+    function formatMetrics(verdict) {
+      if (!verdict || !verdict.metrics) return "-";
+      const names = Object.keys(verdict.metrics).sort();
+      if (!names.length) return "-";
+      return names
+        .map((n) => {
+          const m = verdict.metrics[n];
+          const oldV = m.old === null || m.old === undefined ? "-" : m.old;
+          const newV = m.new === null || m.new === undefined ? "-" : m.new;
+          return `${n}: ${oldV} -> ${newV}`;
+        })
+        .join(", ");
+    }
+
+    function renderMeta() {
+      const m = state.meta;
+      $("project-badge").textContent = m.project_name || "no project";
+      $("config-badge").textContent = m.config_path;
+
+      const checks = $("agent-checks");
+      clearEl(checks);
+      (m.agents || []).forEach((agent) => {
+        const label = document.createElement("label");
+        label.className = "agent-check";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.value = agent;
+        cb.checked = true;
+        label.appendChild(cb);
+        label.appendChild(document.createTextNode(agent));
+        checks.appendChild(label);
+      });
+
+      $("dataset-tags").textContent = (m.datasets || []).join(" · ");
+
+      const cpChips = $("checkpoint-chips");
+      clearEl(cpChips);
+      (m.checkpoints || []).forEach((cp) => {
+        const btn = document.createElement("button");
+        btn.className = "quick-btn mono";
+        btn.textContent = `${cp.id} (${cp.file})`;
+        btn.addEventListener("click", () => {
+          $("checkpoint-input").value = cp.id;
+          loadCheckpoint(cp.id);
+        });
+        cpChips.appendChild(btn);
+      });
+
+      if (m.error) showBanner(m.error, true);
+    }
+
+    function renderProblems() {
+      const sel = $("problem-select");
+      clearEl(sel);
+      state.problems.forEach((p) => {
+        const opt = document.createElement("option");
+        opt.value = p.id;
+        opt.textContent = `${p.id} (${p.status})`;
+        sel.appendChild(opt);
+      });
+      if (!state.selectedProblem && state.problems.length) {
+        const preferred = state.problems.find((p) => p.id === "slow-list") || state.problems[0];
+        state.selectedProblem = preferred.id;
+      }
+      if (state.selectedProblem) sel.value = state.selectedProblem;
+    }
+
+    function renderReport() {
+      const r = state.report;
+      if (!r) return;
+      $("problem-title").textContent = `${r.problem.id}: ${r.problem.title}`;
+      const val = r.problem.validation;
+      const badge = $("validation-badge");
+      if (!val) {
+        badge.className = "badge not-validated";
+        badge.textContent = "not-validated";
+        $("validation-reasons").textContent = "Validate grader before running agents";
+      } else if (val.valid) {
+        badge.className = "badge valid";
+        badge.textContent = "valid";
+        $("validation-reasons").textContent = `base ${val.base_commit.slice(0, 10)}`;
+      } else {
+        badge.className = "badge invalid";
+        badge.textContent = "invalid";
+        $("validation-reasons").textContent = (val.reasons || []).join(" | ");
+      }
+
+      const tbody = $("attempts-body");
+      clearEl(tbody);
+      const attempts = r.attempts || [];
+      $("no-attempts").style.display = attempts.length ? "none" : "block";
+
+      attempts.forEach((a) => {
+        const tr = document.createElement("tr");
+        if (a.id === state.selectedAttemptId) tr.className = "selected";
+        tr.addEventListener("click", () => selectAttempt(a.id));
+
+        const v = a.verdict;
+        const cells = [
+          { text: a.id, cls: "mono" },
+          { text: a.agent },
+          { text: a.status },
+          { badge: v ? v.verdict : "-" },
+          { text: countKind(v, "behaviour"), cls: "mono tabular" },
+          { text: countKind(v, "target"), cls: "mono tabular" },
+          { text: formatMetrics(v), cls: "mono tabular" },
+          { text: `${Number(a.duration_seconds || 0).toFixed(1)}s`, cls: "mono tabular" },
+        ];
+        cells.forEach((c) => {
+          const td = document.createElement("td");
+          if (c.badge) {
+            td.appendChild(makeBadge(c.badge, c.badge));
+          } else {
+            td.textContent = c.text;
+            if (c.cls) td.className = c.cls;
+          }
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+
+      if (attempts.length && (!state.selectedAttemptId || !attempts.some((a) => a.id === state.selectedAttemptId))) {
+        selectAttempt(attempts[attempts.length - 1].id);
+      }
+    }
+
+    function renderAttempt() {
+      const a = state.attemptData;
+      $("selected-attempt-tag").textContent = a ? a.id : "none selected";
+      const memBox = $("memory-box");
+      const memList = $("memory-lessons");
+      clearEl(memList);
+
+      if (!a) {
+        memBox.style.display = "none";
+        clearEl($("verdict-reasons"));
+        clearEl($("grid-body"));
+        $("tab-prompt").textContent = "";
+        $("tab-diff").textContent = "";
+        $("tab-transcript").textContent = "";
+        return;
+      }
+
+      const lessons = a.recalled_lessons || [];
+      memBox.style.display = "block";
+      $("memory-box-title").textContent = `Recalled Cognee Lessons (${lessons.length})`;
+      if (lessons.length) {
+        lessons.forEach((l) => {
+          const li = document.createElement("li");
+          li.textContent = l;
+          memList.appendChild(li);
+        });
+      } else {
+        const li = document.createElement("li");
+        li.textContent = "0 lessons recalled — baseline run without prior review memory.";
+        memList.appendChild(li);
+      }
+
+      const reasonsEl = $("verdict-reasons");
+      clearEl(reasonsEl);
+      ((a.verdict && a.verdict.reasons) || []).forEach((reason) => {
+        const li = document.createElement("li");
+        li.textContent = reason;
+        reasonsEl.appendChild(li);
+      });
+
+      const gridBody = $("grid-body");
+      clearEl(gridBody);
+      ((a.verdict && a.verdict.grid) || []).forEach((row) => {
+        const tr = document.createElement("tr");
+        const tdOld = document.createElement("td");
+        tdOld.appendChild(makeBadge(row.old, row.old));
+        const tdNew = document.createElement("td");
+        tdNew.appendChild(makeBadge(row.new, row.new));
+        const tdKind = document.createElement("td");
+        tdKind.textContent = row.kind;
+        const tdTest = document.createElement("td");
+        tdTest.className = "mono";
+        tdTest.textContent = row.test;
+        tr.append(tdOld, tdNew, tdKind, tdTest);
+        gridBody.appendChild(tr);
+      });
+
+      $("tab-prompt").textContent = a.prompt_text || "(no saved prompt)";
+      $("tab-diff").textContent = a.diff || "(no diff)";
+      $("tab-transcript").textContent = a.transcript || "(no transcript)";
+    }
+
+    async function selectAttempt(attemptId) {
+      state.selectedAttemptId = attemptId;
+      renderReport();
+      try {
+        state.attemptData = await api(`/api/attempt?id=${encodeURIComponent(attemptId)}`);
+        renderAttempt();
+      } catch (err) {
+        showBanner(err.message, true);
+      }
+    }
+
+    async function loadReport() {
+      if (!state.selectedProblem) return;
+      state.report = await api(`/api/report?problem=${encodeURIComponent(state.selectedProblem)}`);
+      renderReport();
+    }
+
+    async function refreshAll() {
+      showBanner("");
+      try {
+        state.meta = await api("/api/meta");
+        renderMeta();
+        if (state.meta.config_exists) {
+          const pData = await api("/api/problems");
+          state.problems = pData.problems || [];
+          renderProblems();
+          await loadReport();
+        }
+      } catch (err) {
+        showBanner(err.message, true);
+      }
+    }
+
+    async function loadCheckpoint(cid) {
+      try {
+        const data = await api(`/api/checkpoint?id=${encodeURIComponent(cid)}`);
+        const parts = [];
+        if (data.excerpt) parts.push(`--- Saved Excerpt ---\n${data.excerpt}`);
+        if (data.explain) parts.push(`--- entire checkpoint explain ${data.id} ---\n${data.explain}`);
+        if (!parts.length && data.explain_error) parts.push(data.explain_error);
+        $("checkpoint-output").textContent = parts.join("\n\n") || "(empty)";
+      } catch (err) {
+        $("checkpoint-output").textContent = err.message;
+      }
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const name = btn.dataset.tab;
+        ["overview", "prompt", "diff", "transcript"].forEach((t) => {
+          $(`tab-${t}`).style.display = t === name ? "block" : "none";
+        });
+      });
+    });
+
+    document.querySelectorAll(".quick-btn[data-q]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("ask-input").value = btn.dataset.q;
+        $("ask-btn").click();
+      });
+    });
+
+    $("problem-select").addEventListener("change", async (e) => {
+      state.selectedProblem = e.target.value;
+      state.selectedAttemptId = null;
+      state.attemptData = null;
+      renderAttempt();
+      await loadReport();
+    });
+
+    $("refresh-btn").addEventListener("click", refreshAll);
+
+    $("validate-btn").addEventListener("click", async () => {
+      if (!state.selectedProblem) return;
+      showBanner("Validating hidden grader on base commit...");
+      try {
+        const res = await api("/api/validate", {
+          method: "POST",
+          body: JSON.stringify({ problem: state.selectedProblem }),
+        });
+        showBanner(`Validation complete: ${res.valid ? "valid" : "invalid"}`);
+        await refreshAll();
+      } catch (err) {
+        showBanner(err.message, true);
+      }
+    });
+
+    $("run-btn").addEventListener("click", async () => {
+      if (!state.selectedProblem) return;
+      const agents = Array.from(document.querySelectorAll("#agent-checks input:checked")).map((c) => c.value);
+      if (!agents.length) {
+        showBanner("Select at least one agent.", true);
+        return;
+      }
+      $("run-btn").disabled = true;
+      showBanner(`Running ${agents.join(", ")} on ${state.selectedProblem}...`);
+      try {
+        const res = await api("/api/run", {
+          method: "POST",
+          body: JSON.stringify({ problem: state.selectedProblem, agents }),
+        });
+        showBanner(res.output || "Run finished.");
+        await loadReport();
+      } catch (err) {
+        showBanner(err.message, true);
+      } finally {
+        $("run-btn").disabled = false;
+      }
+    });
+
+    $("ask-btn").addEventListener("click", async () => {
+      const q = $("ask-input").value.trim();
+      if (!q) return;
+      const box = $("ask-results");
+      box.style.display = "block";
+      clearEl(box);
+      const loading = document.createElement("div");
+      loading.className = "answer-row muted";
+      loading.textContent = "Querying Cognee...";
+      box.appendChild(loading);
+      try {
+        const res = await api("/api/ask", { method: "POST", body: JSON.stringify({ question: q }) });
+        clearEl(box);
+        const answers = res.answers || [];
+        if (!answers.length) {
+          const item = document.createElement("div");
+          item.className = "answer-row muted";
+          item.textContent = "No memories matched.";
+          box.appendChild(item);
+          return;
+        }
+        answers.forEach((ans) => {
+          const item = document.createElement("div");
+          item.className = "answer-row";
+          item.textContent = ans;
+          box.appendChild(item);
+        });
+      } catch (err) {
+        clearEl(box);
+        box.style.display = "none";
+        showBanner(err.message, true);
+      }
+    });
+
+    $("feedback-btn").addEventListener("click", async () => {
+      if (!state.selectedAttemptId) {
+        showBanner("Select an attempt first.", true);
+        return;
+      }
+      const note = $("feedback-input").value.trim();
+      if (!note) return;
+      try {
+        const res = await api("/api/feedback", {
+          method: "POST",
+          body: JSON.stringify({ attempt: state.selectedAttemptId, note }),
+        });
+        $("feedback-input").value = "";
+        showBanner(res.output || "Feedback saved to Cognee.");
+      } catch (err) {
+        showBanner(err.message, true);
+      }
+    });
+
+    $("checkpoint-btn").addEventListener("click", () => {
+      const cid = $("checkpoint-input").value.trim();
+      if (cid) loadCheckpoint(cid);
+    });
+
+    refreshAll();
+  </script>
+</body>
+</html>
