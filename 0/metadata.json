@@ -1,0 +1,47 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9XN7MMSEFM0X5NE6XPAW26G",
+  "session_id": "54838024-3cec-461d-93b7-d2feab93c40e",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-15T20:10:21.124263785Z",
+  "branch": "feat/core-and-memory",
+  "checkpoints_count": 15,
+  "save_step_count": 1,
+  "files_touched": [
+    "tests/_helpers.py"
+  ],
+  "agent": "Antigravity",
+  "model": "",
+  "turn_id": "2e812a8008ae",
+  "token_usage": {
+    "input_tokens": 154182,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 2953213,
+    "output_tokens": 50667,
+    "api_call_count": 33
+  },
+  "session_token_usage": {
+    "input_tokens": 214388,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 3382673,
+    "output_tokens": 58629,
+    "api_call_count": 48
+  },
+  "redaction": {
+    "replacements": 2,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 2,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 15
+  }
+}
