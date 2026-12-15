@@ -1,0 +1,61 @@
+<pasted_content id="d153">
+Quick sync so our code + UI plug straight into your demo target with zero path issues:
+  │ 
+  │ 1. specful.toml location: Let's keep it one level above Specful-Agents/ (../specful.toml, outside the public repo), next to demo-portal/,
+  │ demo-graders/, and specful-work/. Since specful resolves paths relative to specful.toml, put:
+  │ 
+  │   [project]
+  │   name = "demo-portal"
+  │   path = "./demo-portal"
+  │   framework = "django"
+  │   test_command = ["./venv/bin/python", "manage.py", "test", "-v", "2"]
+  │   
+  │   [store]
+  │   graders = "./demo-graders"
+  │   work = "./specful-work"
+  │   
+  │ (If you prefer putting specful.toml inside Specful-Agents/, tell me and we'll use ../ instead and gitignore it.)
+  │ 
+  │ 2. [agents.<name>] key: Which agent key & CLI command are you using for the live run — e.g. [agents.claude], [agents.opencode], or [agents.
+  │ codex]? (Just make sure its command includes {prompt} or {prompt_file}.)
+  │ 3. Two quick checks on demo-graders/slow-list:
+  │ 
+  │ • Keep the problem folder id as slow-list and print SPECFUL_METRIC queries <n> in test_slow_list.py so the CLI & dashboard show query
+  counts.
+  │ • Keep demo-portal/, demo-graders/, and specful.toml outside git (don't include them in your Specful-Agents PR — just share them
+  │ privately/on the demo machine, and only PR data/, requirements.txt, .gitignore, etc.).
+  │ 
+  │ Let me know your [agents.<name>] key + if ../specful.toml works!
+</pasted_content id="d153">
+
+ this is what i sent to my teammate, does this change your plansa t all or no. afterwards do you think this works ok? the spec generation? where are the specs saved for each of those
+
+---
+
+im having gemini to update the specs to my teammates loadout right now. what should we do test?
+
+---
+
+also, we are no longer working with thne hkn portal as par tof the demo, my teammate is making a mock right now. are you aware of that currently?
+
+---
+
+edit the agents.md and gemini.md also pleasae
+
+---
+
+continue to test and do some iterative development, make sure everythig is up to spec as we agree din this sessin? the scheckpoints the memory and everything in the competition rues match up for ours
+
+---
+
+should we go about pushing the core first after all this changes have been done? so like uh Entire repo has our updates?
+
+---
+
+<task-notification>
+<task-id>bi1w6g9rn</task-id>
+<tool-use-id>toolu_019LoBEgXH6emCNytgss9Jym</tool-use-id>
+<output-file>/tmp/claude-1000/-home-james-Documents-Code-opencode-workspace-agentic-hackathon/f33c2d7b-a301-450d-8629-ba21bf6f3123/tasks/bi1w6g9rn.output</output-file>
+<status>completed</status>
+<summary>Background command "Run with notes and checkpoint loaded, show prompt" completed (exit code 0)</summary>
+</task-notification>
