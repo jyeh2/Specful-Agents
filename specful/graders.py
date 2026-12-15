@@ -99,6 +99,17 @@ class Grader:
         _remove_empty_dirs(self._created_dirs.pop(checkout, []))
 
 
+def problem_folder(grader: Grader) -> Path:
+    """The grader's folder in the store (where grader.toml lives)."""
+    if grader.problem_dir is not None:
+        return Path(grader.problem_dir)
+    for f in grader.files:  # a hand-made Grader: src lies inside the folder
+        for parent in f.src.parents:
+            if parent.name == grader.problem_id and (parent / "grader.toml").is_file():
+                return parent
+    raise GraderError(f"cannot find the problem folder for {grader.problem_id}")
+
+
 def _remove_empty_dirs(folders: list[Path]) -> None:
     for folder in folders:
         try:

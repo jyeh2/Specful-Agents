@@ -13,9 +13,13 @@ from typing import TYPE_CHECKING
 from specful._utils import is_valid_id
 from specful.agents import load_agents, run_attempts
 from specful.config import load_paths
-from specful.errors import SpecfulError
+from specful.errors import SpecfulError, SpecfulMemoryError
 from specful.graders import GraderStore
 from specful.judge import judge
+from specful.memory import (
+    KINDS, build_prompt, check_leaks, dataset_name, load_hints, recall_lessons,
+    remember_file, remember_verdict,
+)
 from specful.project import load_project
 from specful.store import ResultsStore
 from specful.validate import ValidationReport, validate
@@ -171,24 +175,21 @@ def cmd_run(ctx: Context, args) -> int:
     report = ValidationReport.from_dict(saved)
     agents = _pick_agents(ctx, args.agents)
 
-    prompt = prepare_prompt(ctx, grader)
+    load_hints(grader)  # a bad hint stops the run before any agent starts
+    memory = ctx.memory
+    lessons = recall_lessons(memory, ctx.project, grader)
+    prompt = build_prompt(grader, lessons)
+    _out(f"lessons recalled: {len(lessons)}")
+    sys.stdout.flush()
+
     attempts = run_attempts(ctx.project, grader, agents, ctx.work, prompt=prompt)
     for attempt in attempts:
         verdict = judge(ctx.project, grader, attempt, report)
         results.save_attempt(attempt)
         results.save_verdict(verdict)
-        after_verdict(ctx, grader, attempt, verdict)
+        remember_verdict(memory, ctx.project, grader, attempt, verdict)
         _out(clean(f"{attempt.id} {attempt.status} {verdict.verdict}"))
     return 0
-
-
-def prepare_prompt(ctx: Context, grader) -> str | None:
-    """Hook for brief 9: recall lessons into the prompt."""
-    return None
-
-
-def after_verdict(ctx: Context, grader, attempt, verdict) -> None:
-    """Hook for brief 9: remember each verdict's lesson."""
 
 
 def _counts(verdict: dict | None, kind: str) -> str:
@@ -277,6 +278,62 @@ def cmd_show(ctx: Context, args) -> int:
     return 0
 
 
+_REMEMBER_KINDS = {"notes": "notes", "note": "notes",
+                   "checkpoint": "checkpoints", "checkpoints": "checkpoints"}
+
+
+def cmd_remember(ctx: Context, args) -> int:
+    kind = _REMEMBER_KINDS.get(args.kind)
+    if kind is None:
+        raise UsageError(f"remember takes notes or checkpoint, not {args.kind!r}")
+    path = Path(args.file)
+    remember_file(ctx.memory, ctx.project, kind, path)
+    _out(clean(f"remembered {kind}: {path.name}"))
+    return 0
+
+
+def cmd_ask(ctx: Context, args) -> int:
+    datasets = [dataset_name(ctx.project, kind) for kind in KINDS]
+    answers = [a for a in ctx.memory.recall(args.question, datasets) if isinstance(a, str)]
+    if args.json:
+        _json(answers)
+    elif not answers:
+        _out("no memories")
+    else:
+        _out("\n\n".join(clean(a) for a in answers))
+    return 0
+
+
+def cmd_feedback(ctx: Context, args) -> int:
+    aid = _attempt_id(args.attempt)
+    attempt = ctx.results(readonly=True).get_attempt(aid)
+    if attempt is None:
+        raise UsageError(f"unknown attempt: {aid}")
+    grader = ctx.graders.load(attempt["problem_id"])
+    leaks = check_leaks(grader, args.note)
+    if leaks:
+        raise SpecfulMemoryError(
+            "feedback names hidden grader details: " + ", ".join(repr(x) for x in leaks)
+        )
+    text = (
+        f"[specful feedback] problem: {attempt['problem_id']}\n"
+        f"attempt: {aid} (agent {attempt['agent']})\n"
+        f"{args.note}"
+    )
+    ctx.memory.improve(text, dataset_name(ctx.project, "verdicts"))
+    _out("feedback saved")
+    return 0
+
+
+def cmd_forget(ctx: Context, args) -> int:
+    dataset = dataset_name(ctx.project, args.kind)
+    if not args.yes:
+        raise UsageError(f"add --yes to forget {dataset}")
+    ctx.memory.forget(dataset)
+    _out(clean(f"forgot {dataset}"))
+    return 0
+
+
 def _read_text(path: Path, what: str) -> str:
     try:
         return path.read_text(encoding="utf-8", errors="replace")
@@ -321,6 +378,27 @@ def build_parser() -> argparse.ArgumentParser:
     group.add_argument("--transcript", action="store_true")
     group.add_argument("--prompt", action="store_true")
     p.set_defaults(func=cmd_show)
+
+    p = sub.add_parser("remember", parents=[common],
+                       help="load an incident note or an Entire checkpoint excerpt into memory")
+    p.add_argument("kind", help="notes or checkpoint")
+    p.add_argument("file")
+    p.set_defaults(func=cmd_remember)
+
+    p = sub.add_parser("ask", parents=[common], help="ask the memory a question")
+    p.add_argument("question")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_ask)
+
+    p = sub.add_parser("feedback", parents=[common], help="correct or add to a verdict's lesson")
+    p.add_argument("attempt")
+    p.add_argument("note")
+    p.set_defaults(func=cmd_feedback)
+
+    p = sub.add_parser("forget", parents=[common], help="clear one memory dataset")
+    p.add_argument("kind", help="verdicts, notes or checkpoints")
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(func=cmd_forget)
 
     return parser
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from specful._utils import is_valid_id, parse_metrics, utc_now_iso
 from specful.errors import SpecfulError, ValidationError
-from specful.graders import Grader
+from specful.graders import Grader, problem_folder
 from specful.project import Project
 from specful.sandbox import create_sandbox
 
@@ -94,24 +94,16 @@ def _report_path(graders_root: Path, problem_id: str) -> Path:
 
 
 def _save(report: ValidationReport, grader: Grader) -> None:
-    target = _problem_dir(grader) / "validation.json"
+    try:
+        target = problem_folder(grader) / "validation.json"
+    except SpecfulError as exc:
+        raise ValidationError(str(exc)) from exc
     tmp = target.with_name("validation.json.tmp")
     try:
         tmp.write_text(json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8")
         os.replace(tmp, target)
     except OSError as exc:
         raise ValidationError(f"could not save validation report: {exc}") from exc
-
-
-def _problem_dir(grader: Grader) -> Path:
-    if grader.problem_dir is not None:
-        return Path(grader.problem_dir)
-    for f in grader.files:
-        # A hand-made Grader: src lies inside the problem folder.
-        for parent in f.src.parents:
-            if parent.name == grader.problem_id and (parent / "grader.toml").is_file():
-                return parent
-    raise ValidationError(f"cannot find the problem folder for {grader.problem_id}")
 
 
 def load_report(graders_root: Path, problem_id: str) -> ValidationReport | None:
