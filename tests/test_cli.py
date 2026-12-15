@@ -48,6 +48,13 @@ class FakeMemory:
         self.calls.append(("forget", dataset))
         self.data.pop(dataset, None)
 
+    def visualize(self, dataset: str, path: Path) -> bool:
+        self.calls.append(("visualize", dataset))
+        if not self.data.get(dataset):
+            return False
+        path.write_text("<html>graph</html>")
+        return True
+
 
 def run_cli(argv: list[str], memory=None) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
@@ -114,6 +121,18 @@ class CliTests(unittest.TestCase):
     def _db_hash(self) -> str:
         return hashlib.sha256((self.root / "work" / "specful.db").read_bytes()).hexdigest()
 
+
+    def test_graph_draws_dataset_or_says_empty(self) -> None:
+        mem = FakeMemory()
+        code, out, _ = self.cli("graph", memory=mem)
+        self.assertEqual((code, out.strip()), (1, "demo-verdicts is empty: nothing to draw"))
+        mem.data["demo-verdicts"] = ["lesson"]
+        target = self.root / "g.html"
+        code, out, _ = self.cli("graph", "verdicts", "--out", str(target), memory=mem)
+        self.assertEqual(code, 0)
+        self.assertEqual(target.read_text(), "<html>graph</html>")
+        code, _, err = self.cli("graph", "bogus", memory=mem)
+        self.assertEqual(code, 2)
     def test_end_to_end(self) -> None:
         code, out, _ = self.cli("problems")
         self.assertEqual((code, out), (0, "slow-board  not-validated  Leaderboard is slow\n"))
