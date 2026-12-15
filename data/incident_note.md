@@ -1,14 +1,17 @@
-# Incident Note: INC-2026-1210
+# Incident Note: INC-2026-1208 — Inductee API Regression After N+1 Optimization
 
-Date: 2026-12-10
-Service: billing-webhook
+Date: 2026-12-08
+Service: portal-api (`/api/inductees/`)
 Severity: SEV-2
 
 ## Summary
-Between 14:12 UTC and 14:49 UTC, the `billing-webhook` service experienced 504 Gateway Timeout errors when processing invoice delivery callbacks.
+An earlier optimization to fix an N+1 query loop on the inductee list endpoint reduced SQL queries from 50+ down to 1, but broke downstream sync consumers because the response payload shape and tie-breaker ordering changed.
 
-## Root Cause
-Release `v2.14.3` introduced a new lookup query on `invoice_events(external_delivery_id)` without a database index. Under normal webhook traffic, sequential table scans held PostgreSQL connections open past the 30s timeout and exhausted the `pgbouncer` connection pool (`POOL_EXHAUSTED_504`).
+## What Went Wrong
+1. **Payload shape drift:** Switching the queryset to `.values()` omitted or renamed nested relationship keys (`chapter`, `chapter_code`, `track`) and altered the top-level `{"count": ..., "inductees": [...]}` envelope.
+2. **Ordering & filter drift:** Dropping the explicit `.order_by("full_name", "id")` tie-breaker and `status="active"` filter caused unstable pagination and leaked inactive records when two inductees shared the same name.
 
-## Resolution
-Rolled back `billing-webhook` to `v2.14.2` at 14:45 UTC and added the missing composite index in migration `20261210_add_invoice_events_idx` before re-deploying.
+## Lesson for Future Fixes
+- Use `select_related("chapter", "track")` rather than reshaping queries with `.values()` unless every response key (`id`, `full_name`, `email`, `chapter`, `chapter_code`, `track`) and top-level structure (`count`, `inductees`) is preserved verbatim.
+- Keep `status="active"` filtering and deterministic ordering by `("full_name", "id")`.
+- Confirm the endpoint finishes within the query budget (`<= 3` SQL queries) without changing output semantics.
