@@ -266,11 +266,16 @@ class InterleavedOutputTests(unittest.TestCase):
             "Doc line. ... ok",
             "test_04 (app.tests.T.test_04) ... weird outcome",
             "test_05 (app.tests.T.test_05) ... skipped 'later'",
+            "test_06 (app.tests.T.test_06) ... ok",  # the test printed "ok"...
+            "FAIL",                                   # ...Django's result comes last
+            "test_07 (app.tests.T.test_07) ... ",
+            *[f"log line {n}" for n in range(500)],
+            "ok",
         ])
-        ids = [f"app.tests.T.test_0{n}" for n in range(1, 6)]
+        ids = [f"app.tests.T.test_0{n}" for n in range(1, 8)]
         self.assertEqual(
             _parse_django_output(output, ids, timed_out=False),
-            dict(zip(ids, ["pass", "fail", "pass", "error", "skip"])),
+            dict(zip(ids, ["pass", "fail", "pass", "error", "skip", "fail", "pass"])),
         )
         self.assertEqual(parse_metrics(output), {"queries": 7.0})
 
@@ -293,4 +298,4 @@ class InterleavedOutputTests(unittest.TestCase):
                 with mock.patch.dict(os.environ):
                     os.environ.pop("PYTHONUNBUFFERED", None)
                     run = load_project(cfg).run_tests(["a.b.c"])
-                self.assertIn(expected, run.output)
+                self.assertIn(expected, run.output.splitlines())
