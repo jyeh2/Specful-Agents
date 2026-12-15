@@ -1,0 +1,42 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9XNA8BP312XSFDJ9XJ7DTP7",
+  "strategy": "manual-commit",
+  "branch": "feat/core-and-memory",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "specful/graders.py",
+    "specful/validate.py",
+    "tests/test_validate.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 8,
+    "cache_creation_tokens": 5050,
+    "cache_read_tokens": 415326,
+    "output_tokens": 4322,
+    "api_call_count": 4
+  },
+  "redaction": {
+    "replacements": 2,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 2,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
