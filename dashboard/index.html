@@ -439,6 +439,12 @@
     .diff-del { color: #fecaca; background: rgba(239, 68, 68, 0.16); }
 
     /* Spec panel */
+    .spec-fold > summary { cursor: pointer; list-style: none; margin-bottom: 0; }
+    .spec-fold > summary::-webkit-details-marker { display: none; }
+    .spec-fold > summary h2::before { content: "▸ "; color: var(--ink-muted); }
+    .spec-fold[open] > summary h2::before { content: "▾ "; }
+    .spec-fold[open] > summary { margin-bottom: 14px; }
+    .spec-hint { font-weight: 400; font-size: 13px; margin-left: 6px; }
     .spec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
     .spec-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); margin-bottom: 8px; }
     .spec-prompt { max-height: 300px; }
@@ -502,11 +508,8 @@
     <div class="shell-left">
       <h1 class="brand">Specful</h1>
       <div class="shell-meta">
-        <span>Track 4 · Code Review &amp; Memory</span>
-        <span class="shell-sep">/</span>
         <span id="project-badge" class="mono">loading</span>
-        <span class="shell-sep">/</span>
-        <span id="config-badge" class="mono"></span>
+        <span id="config-badge" class="mono" style="display: none;"></span>
       </div>
     </div>
     <div class="shell-controls">
@@ -523,10 +526,11 @@
     <!-- Primary Review Pane -->
     <section class="pane">
       <div class="pane-section" id="spec-section" style="display: none;">
-        <div class="section-head">
-          <h2>Spec</h2>
+        <details class="spec-fold">
+        <summary class="section-head spec-summary">
+          <h2>Spec <span class="muted spec-hint">what the agent sees vs. the hidden grader</span></h2>
           <span id="spec-status" class="mono muted"></span>
-        </div>
+        </summary>
         <div class="spec-grid">
           <div class="spec-col">
             <div class="spec-label">What the agent sees</div>
@@ -542,6 +546,7 @@
             <ul id="spec-hints" class="plain-list spec-hints"></ul>
           </div>
         </div>
+        </details>
       </div>
 
       <div class="pane-section">
@@ -580,7 +585,7 @@
 
       <div class="pane-section">
         <div class="section-head">
-          <h2>Attempt Review &amp; Injected Memory</h2>
+          <h2>Review</h2>
           <span id="selected-attempt-tag" class="mono muted">none selected</span>
         </div>
 
@@ -593,13 +598,13 @@
         </div>
 
         <div class="tab-bar" role="tablist">
-          <button class="tab-btn active" data-tab="overview">Grid &amp; Reasons</button>
-          <button class="tab-btn" data-tab="prompt">Agent Prompt</button>
-          <button class="tab-btn" data-tab="diff">Diff</button>
+          <button class="tab-btn active" data-tab="diff">Code change</button>
+          <button class="tab-btn" data-tab="overview">Tests</button>
+          <button class="tab-btn" data-tab="prompt">Prompt</button>
           <button class="tab-btn" data-tab="transcript">Transcript</button>
         </div>
 
-        <div id="tab-overview">
+        <div id="tab-overview" style="display: none;">
           <ul id="verdict-reasons" class="plain-list" style="margin-bottom: 12px;"></ul>
           <div class="table-wrap">
             <table>
@@ -616,7 +621,7 @@
           </div>
         </div>
         <pre id="tab-prompt" style="display: none;"></pre>
-        <pre id="tab-diff" style="display: none;"></pre>
+        <pre id="tab-diff"></pre>
         <pre id="tab-transcript" style="display: none;"></pre>
       </div>
     </section>
@@ -626,16 +631,12 @@
       <section class="pane">
         <div class="pane-section">
           <div class="section-head" style="margin-bottom: 6px;">
-            <h2>Cognee Memory</h2>
-            <span id="dataset-tags" class="dataset-line"></span>
+            <h2>Ask memory</h2>
+            <span id="dataset-tags" class="dataset-line" style="display: none;"></span>
           </div>
-          <p class="muted" style="margin: 0 0 10px;">
-            Query across review verdicts, sample incident notes, and Entire checkpoint excerpts.
-          </p>
 
           <div class="quick-queries">
             <button class="quick-btn" data-q="Why was the first fix rejected?">Why was Run 1 rejected?</button>
-            <button class="quick-btn" data-q="What did the incident note warn about?">Incident note</button>
             <button class="quick-btn" data-q="Why does Specful isolate grader tests from agents, and which checkpoint explains it?">How Specful was built</button>
           </div>
 
@@ -648,8 +649,7 @@
 
         <div class="pane-section">
           <div class="section-head" style="margin-bottom: 6px;">
-            <h2>Review Feedback</h2>
-            <span class="mono muted">cognee improve</span>
+            <h2>Your feedback</h2>
           </div>
           <div class="input-row">
             <input id="feedback-input" type="text" placeholder="Add feedback for the selected attempt…" />
@@ -658,7 +658,7 @@
         </div>
       </section>
 
-      <section class="pane">
+      <section class="pane" style="display: none;">
         <div class="pane-section">
           <div class="section-head" style="margin-bottom: 6px;">
             <h2>Entire Decision Checkpoint</h2>
@@ -915,7 +915,7 @@
         clearEl($("verdict-reasons"));
         clearEl($("grid-body"));
         $("tab-prompt").textContent = "";
-        $("tab-diff").textContent = "";
+        $("tab-diff").textContent = "Run an agent to see the code it changed.";
         $("tab-transcript").textContent = "";
         return;
       }
