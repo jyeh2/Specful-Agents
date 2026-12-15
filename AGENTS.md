@@ -60,11 +60,18 @@ same time. To avoid overwriting each other:
 - Don't commit, push, or change git remotes unless the user asks. If they ask
   for a commit, don't add Co-Authored-By or any other AI signature lines.
 - This repo is public: github.com/jyeh2/Specful-Agents (history started fresh on 2026-12-15).
-  Never add the demo project's private material to it: server addresses, key
-  names, security findings, specs or grader tests.
-- The demo project (HKN portal) lives outside this repo, in
-  `../hkn-portal-load-testing`. Don't read, copy or edit it unless the user
-  asks. Its specs and tests are hidden graders.
+  Never add private material to it: the demo's graders (tests, hints) or
+  anything from the HKN portal (server addresses, key names, security
+  findings, specs).
+- The demo target (since 2026-12-15) is a small mock project, kept outside
+  this repo next to it: `../demo-portal` (the project), `../demo-graders`
+  (its graders), `../specful.toml` (the config) and `../specful-work`
+  (Specful's work folder). Specful runs against it. Don't edit it unless the
+  user asks, and read its grader tests only when the user asks: in tracked
+  sessions whatever you read becomes public.
+- The HKN portal (`../hkn-portal-load-testing`) is no longer the demo; it is
+  only the pitch's back-story. Don't read, copy or edit it unless the user
+  asks.
 - Use the project venv at `.venv/` (git-ignored). Install only `cognee`
   into it; ask before installing anything else.
 - Only edit files the user names. Ask before touching anything else.
