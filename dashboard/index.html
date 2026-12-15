@@ -448,6 +448,21 @@
     .spec-code { white-space: pre; overflow-x: auto; max-height: 460px; padding: 8px 0; }
     .code-line { display: block; padding: 0 14px 0 0; }
     .code-num { display: inline-block; width: 3.2em; padding-right: 1em; text-align: right; color: #52525b; user-select: none; }
+    .spec-label.spec-name, .spec-name { font-family: var(--mono); text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--ink); }
+    .spec-tests th { white-space: nowrap; }
+    .spec-label-row { display: flex; align-items: center; justify-content: space-between; }
+    .spec-label-row .quick-btn { text-transform: none; letter-spacing: 0; font-weight: 600; }
+    .pred-row { display: none; }
+    .spec-tests.show-pred .pred-row { display: table-row; }
+    .spec-tests.show-pred tr:not(.pred-row) td { border-bottom: none; padding-bottom: 4px; }
+    .pred-row td { padding: 0 8px 12px 8px; }
+    .pred {
+      display: flex; flex-direction: column; gap: 3px;
+      background: var(--accent-tint); border-left: 3px solid var(--accent);
+      border-radius: 4px; padding: 8px 10px; font-size: 13px; line-height: 1.45; color: var(--ink);
+    }
+    .pred-tag { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+    .spec-pred-note { font-size: 12px; margin: 8px 0 0; }
     .spec-hint { font-weight: 400; font-size: 13px; margin-left: 6px; }
     .spec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
     .spec-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); margin-bottom: 8px; }
@@ -537,17 +552,19 @@
         </summary>
         <div class="spec-grid">
           <div class="spec-col">
-            <div class="spec-label">What the agent sees</div>
+            <div class="spec-label spec-name">Agent</div>
             <pre id="spec-prompt" class="spec-prompt"></pre>
           </div>
           <div class="spec-col">
-            <div class="spec-label">What stays hidden: the grader</div>
-            <table class="spec-tests">
+            <div class="spec-label spec-label-row"><span class="spec-name">HiddenGrader</span>
+              <button id="predicates-btn" class="quick-btn" type="button">Show predicates</button>
+            </div>
+            <table class="spec-tests" id="spec-tests">
               <thead><tr><th>Kind</th><th>Hidden test</th><th>Old code</th></tr></thead>
               <tbody id="spec-tests-body"></tbody>
             </table>
-            <div class="spec-label" style="margin-top: 14px;">Public hints (lessons are written from these, never from test names)</div>
-            <ul id="spec-hints" class="plain-list spec-hints"></ul>
+            <p class="muted spec-pred-note" id="spec-pred-note" style="display: none;">Predicates are the grader's public wording. Lessons are written from them, never from test names or test code.</p>
+            <ul id="spec-hints" class="plain-list spec-hints" style="display: none;"></ul>
           </div>
         </div>
         <div id="spec-code-wrap" style="display: none; margin-top: 16px;">
@@ -1016,6 +1033,23 @@
         else old.textContent = "-";
         tr.append(kind, name, old);
         body.appendChild(tr);
+        if (t.hint) {
+          const pr = document.createElement("tr");
+          pr.className = "pred-row";
+          const td = document.createElement("td");
+          td.colSpan = 3;
+          const card = document.createElement("div");
+          card.className = "pred";
+          const tag = document.createElement("span");
+          tag.className = "pred-tag";
+          tag.textContent = t.kind === "target" ? "must become true" : "must stay true";
+          const text = document.createElement("span");
+          text.textContent = t.hint;
+          card.append(tag, text);
+          td.appendChild(card);
+          pr.appendChild(td);
+          body.appendChild(pr);
+        }
       });
 
       const codeWrap = $("spec-code-wrap");
@@ -1142,6 +1176,12 @@
       } catch (err) {
         showBanner(err.message, true);
       }
+    });
+
+    $("predicates-btn").addEventListener("click", () => {
+      const on = $("spec-tests").classList.toggle("show-pred");
+      $("predicates-btn").textContent = on ? "Hide predicates" : "Show predicates";
+      $("spec-pred-note").style.display = on ? "" : "none";
     });
 
     guardMemoryButtons();
