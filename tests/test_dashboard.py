@@ -199,6 +199,25 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(att["recalled_lessons"], ["Keep all response keys intact."])
         self.assertEqual(att["base_prompt"], "Optimize the slow list endpoint.")
 
+    def test_spec_shows_prompt_and_hidden_tests_but_no_grader_files(self) -> None:
+        st, spec = self._get("/api/spec?problem=slow-list")
+        self.assertEqual(st, 200)
+        self.assertEqual(spec["prompt"].strip(), "Optimize the slow list endpoint.")
+        self.assertEqual(
+            [(t["kind"], t["test"], t["old"]) for t in spec["tests"]],
+            [("behaviour", "portal.tests.T.test_01_fields", "pass"),
+             ("target", "portal.tests.T.test_02_queries", "fail")],
+        )
+        self.assertTrue(spec["validation"]["valid"])
+        self.assertEqual(spec["leak_check"], {"passed": True, "count": 0})
+        raw = json.dumps(spec)
+        self.assertNotIn("test_slow_list.py", raw)          # grader src file
+        self.assertNotIn("tests_specful_slow_list", raw)    # grader dest path
+
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(f"http://127.0.0.1:{self.port}/api/spec?problem=../etc")
+        self.assertEqual(ctx.exception.code, HTTPStatus.BAD_REQUEST)
+
     def test_validation_rejects_bad_ids(self) -> None:
         for bad_url in (
             "/api/report?problem=../etc",
