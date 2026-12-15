@@ -14,6 +14,8 @@ from specful.errors import ProjectError
 
 _SINGLE_LINE_TEST_RE = re.compile(r"^(\S+)\s+\(([^()]+)\)\s+\.\.\.\s+(.+?)\s*$")
 _HEADER_LINE_TEST_RE = re.compile(r"^(\S+)\s+\(([^()]+)\)\s*$")
+# "test (id) ... " with the outcome pushed to a later line by test output.
+_OPEN_LINE_TEST_RE = re.compile(r"^(\S+)\s+\(([^()]+)\)\s+\.\.\.\s*$")
 _OUTCOME_LINE_RE = re.compile(r"^(?:.*\s)?\.\.\.\s+(.+?)\s*$")
 
 
@@ -60,6 +62,9 @@ class Project:
             raise ProjectError(f"Test working directory does not exist: {work_cwd}")
 
         merged_env = dict(os.environ)
+        # Unbuffered stdout keeps prints in time order with Django's stderr
+        # result lines; the parser below copes with what still interleaves.
+        merged_env.setdefault("PYTHONUNBUFFERED", "1")
         merged_env.update(self.env)
 
         cmd = list(self.test_command) + list(test_ids)
@@ -78,6 +83,41 @@ class Project:
             duration_seconds=duration,
             timed_out=timed_out,
         )
+
+
+_KNOWN_OUTCOME_RE = re.compile(
+    r"^(?:ok|FAIL|ERROR|skipped.*|expected failure|unexpected success)$"
+)
+
+
+def _is_test_line(line: str) -> bool:
+    return bool(
+        _SINGLE_LINE_TEST_RE.match(line)
+        or _HEADER_LINE_TEST_RE.match(line)
+        or _OPEN_LINE_TEST_RE.match(line)
+    )
+
+
+def _find_outcome(lines: list[str], start: int) -> tuple[str | None, int]:
+    """The last known outcome from lines[start] up to the next test line.
+
+    Output printed during a test (stdout) can interleave with Django's result
+    lines (stderr) and push the outcome down. Django writes the real outcome
+    after everything the test printed, so the last outcome-shaped line wins
+    over anything the test itself printed that looks like one.
+    """
+    found: tuple[str | None, int] = (None, start)
+    for j in range(start, len(lines)):
+        line = lines[j].rstrip("\r")
+        if _is_test_line(line):
+            break
+        if _KNOWN_OUTCOME_RE.match(line.strip()):
+            found = (line.strip(), j)
+            continue
+        match = _OUTCOME_LINE_RE.match(line)
+        if match and _KNOWN_OUTCOME_RE.match(match.group(1).strip()):
+            found = (match.group(1).strip(), j)
+    return found
 
 
 def _map_outcome(outcome: str) -> str:
@@ -107,19 +147,38 @@ def _parse_django_output(
         match = _SINGLE_LINE_TEST_RE.match(line)
         if match:
             method, target, outcome = match.groups()
+            # Something the test printed may have landed after " ... "; if a
+            # later line before the next test holds an outcome, that one is
+            # Django's.
+            later, _ = _find_outcome(lines, i + 1)
+            outcome = later or outcome
             _record_line(method, target, outcome, requested, parsed, setupclass_errors)
+            i += 1
+            continue
+
+        open_match = _OPEN_LINE_TEST_RE.match(line)
+        if open_match:
+            later, j = _find_outcome(lines, i + 1)
+            if later is not None:
+                method, target = open_match.groups()
+                _record_line(method, target, later, requested, parsed, setupclass_errors)
+                i = j + 1
+                continue
             i += 1
             continue
 
         header_match = _HEADER_LINE_TEST_RE.match(line)
         if header_match and i + 1 < len(lines):
             next_line = lines[i + 1].rstrip("\r")
-            outcome_match = _OUTCOME_LINE_RE.match(next_line)
-            if outcome_match and not _SINGLE_LINE_TEST_RE.match(next_line) and not _HEADER_LINE_TEST_RE.match(next_line):
+            outcome, j = _find_outcome(lines, i + 1)
+            if outcome is None and not _is_test_line(next_line):
+                first = _OUTCOME_LINE_RE.match(next_line)
+                if first:
+                    outcome, j = first.group(1), i + 1
+            if outcome is not None:
                 method, target = header_match.groups()
-                outcome = outcome_match.group(1)
                 _record_line(method, target, outcome, requested, parsed, setupclass_errors)
-                i += 2
+                i = j + 1
                 continue
         i += 1
 
