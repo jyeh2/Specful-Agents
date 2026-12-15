@@ -30,6 +30,7 @@ class Grader:
     behaviour_tests: list[str]
     target_tests: list[str]
     prompt: str
+    problem_dir: Path | None = field(default=None, compare=False, repr=False)
     # checkout -> folders that install() created, deepest first.
     _created_dirs: dict[Path, list[Path]] = field(
         default_factory=dict, init=False, repr=False, compare=False
@@ -231,6 +232,7 @@ class GraderStore:
             behaviour_tests=behaviour,
             target_tests=target,
             prompt=prompt,
+            problem_dir=folder,
         )
 
 
