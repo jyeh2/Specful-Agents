@@ -166,9 +166,12 @@ remember_file(memory: Memory, project: Project, kind: str, path: str | Path) -> 
     `verdicts` raises `SpecfulMemoryError`.
     - Stored text is `Source: <file name>\n\n<file text>`.
     - A `checkpoints` file must start with the line `checkpoint: <id>`,
-      where id matches `^[0-9a-f]{6,64}$`; otherwise it raises
-      `SpecfulMemoryError` and stores nothing. This keeps every checkpoint
-      memory traceable back to `entire checkpoint explain <id>`.
+      where id matches `^[0-9a-f]{6,64}$` (a hex id) or
+      `^[0-9A-HJKMNP-TV-Z]{26}$` (a 26-character ULID, the form Entire
+      uses for newer checkpoints, for example `01M9XNGRDQS5GBSAWFMK2ESK52`;
+      amended 2026-12-15); otherwise it raises `SpecfulMemoryError` and
+      stores nothing. This keeps every checkpoint memory traceable back to
+      `entire checkpoint explain <id>`.
     - Files over 64 KiB raise `SpecfulMemoryError` (keep sources small).
 
 ### Command line (amends brief 7)
