@@ -1,8 +1,11 @@
 .venv/
 venv/
 __pycache__/
+*.pyc
 .env
-.DS_Store
 .env.*
 .cognee_system/
 .data_storage/
+specful-work/
+*.db
+.DS_Store
