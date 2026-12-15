@@ -698,16 +698,38 @@
       el.textContent = msg;
     }
 
+    // Cognee's graph database takes one process at a time, so runs, asks and
+    // feedback (which all use memory) go one after another, never together.
+    const MEMORY_ENDPOINTS = ["/api/run", "/api/ask", "/api/feedback"];
+    let memoryBusy = false;
+
     async function api(url, opts = {}) {
-      const res = await fetch(url, {
-        headers: { "Content-Type": "application/json" },
-        ...opts,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || `Request failed (${res.status})`);
+      const usesMemory = MEMORY_ENDPOINTS.some((p) => url.startsWith(p));
+      if (usesMemory) memoryBusy = true;
+      try {
+        const res = await fetch(url, {
+          headers: { "Content-Type": "application/json" },
+          ...opts,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || `Request failed (${res.status})`);
+        }
+        return data;
+      } finally {
+        if (usesMemory) memoryBusy = false;
       }
-      return data;
+    }
+
+    function guardMemoryButtons() {
+      ["run-btn", "ask-btn", "feedback-btn"].forEach((id) => {
+        $(id).addEventListener("click", (e) => {
+          if (memoryBusy) {
+            e.stopImmediatePropagation();
+            showBanner("One step at a time: wait for the current run, ask or feedback to finish.", true);
+          }
+        }, true);
+      });
     }
 
     function clearEl(el) {
@@ -1088,6 +1110,8 @@
       }
     });
 
+    guardMemoryButtons();
+
     $("run-btn").addEventListener("click", async () => {
       if (!state.selectedProblem) return;
       const agents = Array.from(document.querySelectorAll("#agent-checks input:checked")).map((c) => c.value);
@@ -1103,6 +1127,7 @@
           body: JSON.stringify({ problem: state.selectedProblem, agents }),
         });
         showBanner(res.output || "Run finished.");
+        state.selectedAttemptId = null; // jump to the new attempt
         await loadReport();
       } catch (err) {
         showBanner(err.message, true);
