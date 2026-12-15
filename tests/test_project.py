@@ -8,7 +8,27 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
+
+
+def _gone_soon(pid: int, wait: float = 3.0) -> bool:
+    """True once pid no longer runs (a killed orphan may be a zombie briefly)."""
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        try:
+            with open(f"/proc/{pid}/stat") as fh:
+                if fh.read().split(") ", 1)[1].startswith("Z"):
+                    return True
+        except (FileNotFoundError, ProcessLookupError):
+            return True
+        except OSError:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return True
+        time.sleep(0.05)
+    return False
 
 from specful.errors import ProjectError
 from specful.project import load_project
@@ -221,8 +241,7 @@ class ProjectConnectorTests(unittest.TestCase):
         self.assertEqual(run.results["app.tests.T.test_02"], "error")
         if pid_file.exists():
             child_pid = int(pid_file.read_text().strip())
-            with self.assertRaises(ProcessLookupError):
-                os.kill(child_pid, 0)
+            self.assertTrue(_gone_soon(child_pid), "child process still running")
 
 
 if __name__ == "__main__":
