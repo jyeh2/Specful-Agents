@@ -53,13 +53,29 @@ def validate_relative_path(raw: object, label: str, error_cls: type[Exception]) 
     return posix.as_posix()
 
 
+# Environment variables agents must never inherit: secrets Specful itself
+# loaded (CogneeMemory records the ones Cognee pulls in from .env) and
+# tool tokens agents never need.
+AGENT_ENV_DENYLIST: set[str] = {"SNYK_TOKEN"}
+
+
 def parse_metrics(output: str) -> dict[str, float]:
-    """Extract SPECFUL_METRIC lines from command output (last value wins)."""
+    """Extract SPECFUL_METRIC lines from command output (last value wins).
+
+    A metric printed while Django's runner is mid-line lands after its
+    "test (id) ... " prefix; the part after the last " ... " is read too.
+    """
     metrics: dict[str, float] = {}
     for line in output.splitlines():
-        match = METRIC_RE.match(line.rstrip("\r"))
-        if match:
-            metrics[match.group(1)] = float(match.group(2))
+        line = line.rstrip("\r")
+        candidates = [line]
+        if " ... " in line:
+            candidates.append(line.rsplit(" ... ", 1)[1])
+        for candidate in candidates:
+            match = METRIC_RE.match(candidate)
+            if match:
+                metrics[match.group(1)] = float(match.group(2))
+                break
     return metrics
 
 

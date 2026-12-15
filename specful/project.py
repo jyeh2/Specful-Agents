@@ -60,6 +60,9 @@ class Project:
             raise ProjectError(f"Test working directory does not exist: {work_cwd}")
 
         merged_env = dict(os.environ)
+        # Unbuffered stdout keeps prints in time order with Django's stderr
+        # result lines; the parser below copes with what still interleaves.
+        merged_env.setdefault("PYTHONUNBUFFERED", "1")
         merged_env.update(self.env)
 
         cmd = list(self.test_command) + list(test_ids)
@@ -78,6 +81,34 @@ class Project:
             duration_seconds=duration,
             timed_out=timed_out,
         )
+
+
+_KNOWN_OUTCOME_RE = re.compile(
+    r"^(?:ok|FAIL|ERROR|skipped.*|expected failure|unexpected success)$"
+)
+_OUTCOME_LOOKAHEAD = 200
+
+
+def _is_test_line(line: str) -> bool:
+    return bool(_SINGLE_LINE_TEST_RE.match(line) or _HEADER_LINE_TEST_RE.match(line))
+
+
+def _find_outcome(lines: list[str], start: int) -> tuple[str | None, int]:
+    """The first known outcome from lines[start] on, before the next test line.
+
+    Output printed during a test (stdout) can interleave with Django's result
+    lines (stderr) and push the outcome down; this finds it.
+    """
+    for j in range(start, min(len(lines), start + _OUTCOME_LOOKAHEAD)):
+        line = lines[j].rstrip("\r")
+        if _is_test_line(line):
+            return None, j
+        if _KNOWN_OUTCOME_RE.match(line.strip()):
+            return line.strip(), j
+        match = _OUTCOME_LINE_RE.match(line)
+        if match and _KNOWN_OUTCOME_RE.match(match.group(1).strip()):
+            return match.group(1).strip(), j
+    return None, start
 
 
 def _map_outcome(outcome: str) -> str:
@@ -107,6 +138,11 @@ def _parse_django_output(
         match = _SINGLE_LINE_TEST_RE.match(line)
         if match:
             method, target, outcome = match.groups()
+            if not _KNOWN_OUTCOME_RE.match(outcome.strip()):
+                # Something the test printed landed after " ... "; the real
+                # outcome follows on a later line.
+                later, _ = _find_outcome(lines, i + 1)
+                outcome = later or outcome
             _record_line(method, target, outcome, requested, parsed, setupclass_errors)
             i += 1
             continue
@@ -114,12 +150,15 @@ def _parse_django_output(
         header_match = _HEADER_LINE_TEST_RE.match(line)
         if header_match and i + 1 < len(lines):
             next_line = lines[i + 1].rstrip("\r")
-            outcome_match = _OUTCOME_LINE_RE.match(next_line)
-            if outcome_match and not _SINGLE_LINE_TEST_RE.match(next_line) and not _HEADER_LINE_TEST_RE.match(next_line):
+            outcome, j = _find_outcome(lines, i + 1)
+            if outcome is None and not _is_test_line(next_line):
+                first = _OUTCOME_LINE_RE.match(next_line)
+                if first:
+                    outcome, j = first.group(1), i + 1
+            if outcome is not None:
                 method, target = header_match.groups()
-                outcome = outcome_match.group(1)
                 _record_line(method, target, outcome, requested, parsed, setupclass_errors)
-                i += 2
+                i = j + 1
                 continue
         i += 1
 
