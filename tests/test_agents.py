@@ -108,8 +108,8 @@ class RunAttemptTests(unittest.TestCase):
 
     def test_denylisted_env_never_reaches_agent(self) -> None:
         from specful._utils import AGENT_ENV_DENYLIST
-        agent = self._agent("envdump", "import os; print(sorted(k for k in os.environ if k.endswith('_SECRETISH') or k == 'SNYK_TOKEN'))")
-        with mock.patch.dict(os.environ, {"SNYK_TOKEN": "x", "LOADED_SECRETISH": "y", "OTHER_SECRETISH": "z"}), \
+        agent = self._agent("envdump", "import os; print(sorted(k for k in os.environ if k.endswith('_SECRETISH') or k in ('SNYK_TOKEN', 'LLM_API_KEY')))")
+        with mock.patch.dict(os.environ, {"SNYK_TOKEN": "x", "LLM_API_KEY": "same-as-dotenv", "LOADED_SECRETISH": "y", "OTHER_SECRETISH": "z"}), \
                 mock.patch("specful.agents.AGENT_ENV_DENYLIST", AGENT_ENV_DENYLIST | {"LOADED_SECRETISH"}):
             attempt = run_attempt(self.project, self.grader, agent, self.work, "env-1")
         self.assertIn("['OTHER_SECRETISH']", attempt.transcript_path.read_text())

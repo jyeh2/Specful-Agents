@@ -56,7 +56,7 @@ def validate_relative_path(raw: object, label: str, error_cls: type[Exception]) 
 # Environment variables agents must never inherit: secrets Specful itself
 # loaded (CogneeMemory records the ones Cognee pulls in from .env) and
 # tool tokens agents never need.
-AGENT_ENV_DENYLIST: set[str] = {"SNYK_TOKEN"}
+AGENT_ENV_DENYLIST: set[str] = {"SNYK_TOKEN", "LLM_API_KEY", "EMBEDDING_API_KEY"}
 
 
 def parse_metrics(output: str) -> dict[str, float]:

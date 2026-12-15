@@ -53,17 +53,20 @@ class CogneeMemory:
     def __init__(self) -> None:
         # Cognee's session memory replays earlier answers to similar questions
         # (even across processes); Specful wants fresh answers from the graph.
-        os.environ.setdefault("CACHING", "false")
+        # (A CACHING line in .env still wins: Cognee lets .env override.)
         before = dict(os.environ)
+        os.environ["CACHING"] = "false"
         try:
             import cognee  # noqa: PLC0415 - the only place cognee is imported
         except ImportError as exc:
             raise SpecfulMemoryError("cognee is not installed") from exc
-        # Importing cognee loads .env (the LLM key) into os.environ. Agents run
-        # later in this process must not inherit it.
-        AGENT_ENV_DENYLIST.update(
-            name for name, value in os.environ.items() if before.get(name) != value
-        )
+        finally:
+            # Importing cognee loads .env (the LLM key) into os.environ, even
+            # when the import then fails. Agents started later in this
+            # process must not inherit anything it, or Specful, added.
+            AGENT_ENV_DENYLIST.update(
+                name for name, value in os.environ.items() if before.get(name) != value
+            )
         self._cognee = cognee
 
     def _call(self, coro_factory) -> Any:

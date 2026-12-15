@@ -14,6 +14,8 @@ from specful.errors import ProjectError
 
 _SINGLE_LINE_TEST_RE = re.compile(r"^(\S+)\s+\(([^()]+)\)\s+\.\.\.\s+(.+?)\s*$")
 _HEADER_LINE_TEST_RE = re.compile(r"^(\S+)\s+\(([^()]+)\)\s*$")
+# "test (id) ... " with the outcome pushed to a later line by test output.
+_OPEN_LINE_TEST_RE = re.compile(r"^(\S+)\s+\(([^()]+)\)\s+\.\.\.\s*$")
 _OUTCOME_LINE_RE = re.compile(r"^(?:.*\s)?\.\.\.\s+(.+?)\s*$")
 
 
@@ -86,29 +88,36 @@ class Project:
 _KNOWN_OUTCOME_RE = re.compile(
     r"^(?:ok|FAIL|ERROR|skipped.*|expected failure|unexpected success)$"
 )
-_OUTCOME_LOOKAHEAD = 200
 
 
 def _is_test_line(line: str) -> bool:
-    return bool(_SINGLE_LINE_TEST_RE.match(line) or _HEADER_LINE_TEST_RE.match(line))
+    return bool(
+        _SINGLE_LINE_TEST_RE.match(line)
+        or _HEADER_LINE_TEST_RE.match(line)
+        or _OPEN_LINE_TEST_RE.match(line)
+    )
 
 
 def _find_outcome(lines: list[str], start: int) -> tuple[str | None, int]:
-    """The first known outcome from lines[start] on, before the next test line.
+    """The last known outcome from lines[start] up to the next test line.
 
     Output printed during a test (stdout) can interleave with Django's result
-    lines (stderr) and push the outcome down; this finds it.
+    lines (stderr) and push the outcome down. Django writes the real outcome
+    after everything the test printed, so the last outcome-shaped line wins
+    over anything the test itself printed that looks like one.
     """
-    for j in range(start, min(len(lines), start + _OUTCOME_LOOKAHEAD)):
+    found: tuple[str | None, int] = (None, start)
+    for j in range(start, len(lines)):
         line = lines[j].rstrip("\r")
         if _is_test_line(line):
-            return None, j
+            break
         if _KNOWN_OUTCOME_RE.match(line.strip()):
-            return line.strip(), j
+            found = (line.strip(), j)
+            continue
         match = _OUTCOME_LINE_RE.match(line)
         if match and _KNOWN_OUTCOME_RE.match(match.group(1).strip()):
-            return match.group(1).strip(), j
-    return None, start
+            found = (match.group(1).strip(), j)
+    return found
 
 
 def _map_outcome(outcome: str) -> str:
@@ -138,12 +147,23 @@ def _parse_django_output(
         match = _SINGLE_LINE_TEST_RE.match(line)
         if match:
             method, target, outcome = match.groups()
-            if not _KNOWN_OUTCOME_RE.match(outcome.strip()):
-                # Something the test printed landed after " ... "; the real
-                # outcome follows on a later line.
-                later, _ = _find_outcome(lines, i + 1)
-                outcome = later or outcome
+            # Something the test printed may have landed after " ... "; if a
+            # later line before the next test holds an outcome, that one is
+            # Django's.
+            later, _ = _find_outcome(lines, i + 1)
+            outcome = later or outcome
             _record_line(method, target, outcome, requested, parsed, setupclass_errors)
+            i += 1
+            continue
+
+        open_match = _OPEN_LINE_TEST_RE.match(line)
+        if open_match:
+            later, j = _find_outcome(lines, i + 1)
+            if later is not None:
+                method, target = open_match.groups()
+                _record_line(method, target, later, requested, parsed, setupclass_errors)
+                i = j + 1
+                continue
             i += 1
             continue
 
