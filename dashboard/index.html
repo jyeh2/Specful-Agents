@@ -430,7 +430,8 @@
     .wrap-id { word-break: break-all; }
 
     /* Diff view */
-    #tab-diff { white-space: pre; overflow-x: auto; max-height: 560px; padding: 8px 0; }
+    #tab-diff { white-space: pre; overflow-x: auto; max-height: 560px; padding: 8px 14px; }
+    #tab-diff .diff-line { margin: 0 -14px; }
     .diff-line { display: block; padding: 0 14px; }
     .diff-file { color: #fafafa; font-weight: 700; }
     .diff-meta { color: #71717a; }
@@ -439,6 +440,46 @@
     .diff-del { color: #fecaca; background: rgba(239, 68, 68, 0.16); }
 
     /* Spec panel */
+    .spec-fold > summary { cursor: pointer; list-style: none; margin-bottom: 0; }
+    .spec-fold > summary::-webkit-details-marker { display: none; }
+    .spec-fold > summary h2::before { content: "▸ "; color: var(--ink-muted); }
+    .spec-fold[open] > summary h2::before { content: "▾ "; }
+    .spec-fold[open] > summary { margin-bottom: 14px; }
+    .spec-code { white-space: pre; overflow-x: auto; max-height: 460px; padding: 8px 0; }
+    .code-line { display: block; padding: 0 14px 0 0; }
+    .code-num { display: inline-block; width: 3.2em; padding-right: 1em; text-align: right; color: #52525b; user-select: none; }
+    .spec-label.spec-name, .spec-name { font-family: var(--mono); text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--ink); }
+    .spec-tests th { white-space: nowrap; }
+    .spec-label-row { display: flex; align-items: center; justify-content: space-between; }
+    .spec-label-row .quick-btn { text-transform: none; letter-spacing: 0; font-weight: 600; }
+    .pred-row { display: none; }
+    .spec-tests.show-pred .pred-row { display: table-row; }
+    .spec-tests.show-pred tr:not(.pred-row) td { border-bottom: none; padding-bottom: 4px; }
+    .pred-row td { padding: 0 8px 12px 8px; }
+    .pred {
+      display: flex; flex-direction: column; gap: 3px;
+      background: var(--accent-tint); border-left: 3px solid var(--accent);
+      border-radius: 4px; padding: 8px 10px; font-size: 13px; line-height: 1.45; color: var(--ink);
+    }
+    .pred-eq {
+      display: block; margin-top: 4px; padding: 6px 8px; border-radius: 4px;
+      background: #14161a; color: #e4e4e7; font-family: var(--mono); font-size: 12.5px;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .why-box { border-radius: 6px; padding: 12px 14px; margin-bottom: 14px; border: 1px solid var(--rule); }
+    .why-box.rejected { background: #fef2f2; border-color: #fecaca; }
+    .why-box.accepted { background: #f0fdf4; border-color: #bbf7d0; }
+    .why-box.no-fix, .why-box.pending { background: #fafaf9; }
+    .why-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+    .why-list { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+    .why-list li { margin: 6px 0; display: flex; gap: 8px; align-items: baseline; }
+    .why-mark { font-weight: 700; width: 1.1em; flex: none; }
+    .why-mark.bad { color: #b91c1c; } .why-mark.good { color: #15803d; }
+    .why-test { font-family: var(--mono); font-size: 12px; color: var(--ink-muted); }
+    .why-eq { font-family: var(--mono); font-size: 12px; background: rgba(0,0,0,0.05); padding: 1px 5px; border-radius: 3px; }
+    .pred-tag { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+    .spec-pred-note { font-size: 12px; margin: 8px 0 0; }
+    .spec-hint { font-weight: 400; font-size: 13px; margin-left: 6px; }
     .spec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
     .spec-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); margin-bottom: 8px; }
     .spec-prompt { max-height: 300px; }
@@ -502,11 +543,8 @@
     <div class="shell-left">
       <h1 class="brand">Specful</h1>
       <div class="shell-meta">
-        <span>Track 4 · Code Review &amp; Memory</span>
-        <span class="shell-sep">/</span>
         <span id="project-badge" class="mono">loading</span>
-        <span class="shell-sep">/</span>
-        <span id="config-badge" class="mono"></span>
+        <span id="config-badge" class="mono" style="display: none;"></span>
       </div>
     </div>
     <div class="shell-controls">
@@ -523,25 +561,33 @@
     <!-- Primary Review Pane -->
     <section class="pane">
       <div class="pane-section" id="spec-section" style="display: none;">
-        <div class="section-head">
-          <h2>Spec</h2>
+        <details class="spec-fold">
+        <summary class="section-head spec-summary">
+          <h2>Spec <span class="muted spec-hint">what the agent sees vs. the hidden grader</span></h2>
           <span id="spec-status" class="mono muted"></span>
-        </div>
+        </summary>
         <div class="spec-grid">
           <div class="spec-col">
-            <div class="spec-label">What the agent sees</div>
+            <div class="spec-label spec-name">Agent</div>
             <pre id="spec-prompt" class="spec-prompt"></pre>
           </div>
           <div class="spec-col">
-            <div class="spec-label">What stays hidden: the grader</div>
-            <table class="spec-tests">
+            <div class="spec-label spec-label-row"><span class="spec-name">HiddenGrader</span>
+              <button id="predicates-btn" class="quick-btn" type="button">Show predicates</button>
+            </div>
+            <table class="spec-tests" id="spec-tests">
               <thead><tr><th>Kind</th><th>Hidden test</th><th>Old code</th></tr></thead>
               <tbody id="spec-tests-body"></tbody>
             </table>
-            <div class="spec-label" style="margin-top: 14px;">Public hints (lessons are written from these, never from test names)</div>
-            <ul id="spec-hints" class="plain-list spec-hints"></ul>
+            <p class="muted spec-pred-note" id="spec-pred-note" style="display: none;">Predicates are the grader's public wording. Lessons are written from them, never from test names or test code.</p>
+            <ul id="spec-hints" class="plain-list spec-hints" style="display: none;"></ul>
           </div>
         </div>
+        <div id="spec-code-wrap" style="display: none; margin-top: 16px;">
+          <div class="spec-label">Problem code at the base commit <span id="spec-code-path" class="mono"></span></div>
+          <pre id="spec-code" class="spec-code"></pre>
+        </div>
+        </details>
       </div>
 
       <div class="pane-section">
@@ -580,9 +626,11 @@
 
       <div class="pane-section">
         <div class="section-head">
-          <h2>Attempt Review &amp; Injected Memory</h2>
+          <h2>Review</h2>
           <span id="selected-attempt-tag" class="mono muted">none selected</span>
         </div>
+
+        <div id="why-box" class="why-box" style="display: none;"></div>
 
         <div id="memory-box" class="memory-ledger" style="display: none;">
           <div class="memory-ledger-head">
@@ -593,13 +641,13 @@
         </div>
 
         <div class="tab-bar" role="tablist">
-          <button class="tab-btn active" data-tab="overview">Grid &amp; Reasons</button>
-          <button class="tab-btn" data-tab="prompt">Agent Prompt</button>
-          <button class="tab-btn" data-tab="diff">Diff</button>
+          <button class="tab-btn active" data-tab="diff">Code change</button>
+          <button class="tab-btn" data-tab="overview">Tests</button>
+          <button class="tab-btn" data-tab="prompt">Prompt</button>
           <button class="tab-btn" data-tab="transcript">Transcript</button>
         </div>
 
-        <div id="tab-overview">
+        <div id="tab-overview" style="display: none;">
           <ul id="verdict-reasons" class="plain-list" style="margin-bottom: 12px;"></ul>
           <div class="table-wrap">
             <table>
@@ -616,7 +664,7 @@
           </div>
         </div>
         <pre id="tab-prompt" style="display: none;"></pre>
-        <pre id="tab-diff" style="display: none;"></pre>
+        <pre id="tab-diff">Run an agent to see the code it changed.</pre>
         <pre id="tab-transcript" style="display: none;"></pre>
       </div>
     </section>
@@ -626,16 +674,12 @@
       <section class="pane">
         <div class="pane-section">
           <div class="section-head" style="margin-bottom: 6px;">
-            <h2>Cognee Memory</h2>
-            <span id="dataset-tags" class="dataset-line"></span>
+            <h2>Ask memory</h2>
+            <span id="dataset-tags" class="dataset-line" style="display: none;"></span>
           </div>
-          <p class="muted" style="margin: 0 0 10px;">
-            Query across review verdicts, sample incident notes, and Entire checkpoint excerpts.
-          </p>
 
           <div class="quick-queries">
             <button class="quick-btn" data-q="Why was the first fix rejected?">Why was Run 1 rejected?</button>
-            <button class="quick-btn" data-q="What did the incident note warn about?">Incident note</button>
             <button class="quick-btn" data-q="Why does Specful isolate grader tests from agents, and which checkpoint explains it?">How Specful was built</button>
           </div>
 
@@ -648,8 +692,7 @@
 
         <div class="pane-section">
           <div class="section-head" style="margin-bottom: 6px;">
-            <h2>Review Feedback</h2>
-            <span class="mono muted">cognee improve</span>
+            <h2>Your feedback</h2>
           </div>
           <div class="input-row">
             <input id="feedback-input" type="text" placeholder="Add feedback for the selected attempt…" />
@@ -658,7 +701,7 @@
         </div>
       </section>
 
-      <section class="pane">
+      <section class="pane" style="display: none;">
         <div class="pane-section">
           <div class="section-head" style="margin-bottom: 6px;">
             <h2>Entire Decision Checkpoint</h2>
@@ -903,6 +946,66 @@
       });
     }
 
+    function renderWhy(a) {
+      const box = $("why-box");
+      clearEl(box);
+      const v = a && a.verdict;
+      if (!v) {
+        box.style.display = "none";
+        return;
+      }
+      box.style.display = "";
+      box.className = `why-box ${v.verdict}`;
+      const byTest = {};
+      ((state.spec && state.spec.tests) || []).forEach((t) => { byTest[t.test] = t; });
+      const grid = v.grid || [];
+      const broken = grid.filter((r) => r.kind === "behaviour" && r.new !== "pass");
+      const target = grid.filter((r) => r.kind === "target");
+      const targetMet = target.length && target.every((r) => r.new === "pass");
+      const m = v.metrics || {};
+      const metricText = Object.entries(m).map(([k, x]) => `${k} ${x.old ?? "-"} → ${x.new ?? "-"}`).join(", ");
+
+      const title = document.createElement("div");
+      title.className = "why-title";
+      if (v.verdict === "rejected") {
+        title.textContent = `Why rejected: ${broken.length ? `broke ${broken.length} invariant${broken.length > 1 ? "s" : ""}` : "a check failed"}${targetMet ? " while hitting the target" : ""}${metricText ? ` (${metricText})` : ""}`;
+      } else if (v.verdict === "accepted") {
+        title.textContent = `Why accepted: every invariant held and the target was met${metricText ? ` (${metricText})` : ""}`;
+      } else {
+        title.textContent = `Why ${v.verdict}: the target was not met${metricText ? ` (${metricText})` : ""}`;
+      }
+      box.appendChild(title);
+
+      const list = document.createElement("ul");
+      list.className = "why-list";
+      grid.forEach((r) => {
+        const t = byTest[r.test] || {};
+        const ok = r.new === "pass";
+        const li = document.createElement("li");
+        const mark = document.createElement("span");
+        mark.className = `why-mark ${ok ? "good" : "bad"}`;
+        mark.textContent = ok ? "✓" : "✗";
+        const body = document.createElement("div");
+        const what = r.kind === "target" ? "must become true" : "must stay true";
+        const line = document.createElement("div");
+        line.textContent = `${ok ? (r.kind === "target" ? "Now true" : "Still true") : (r.kind === "target" ? "Still not true" : "Broken")} (${what}): ${t.hint || r.test.split(".").pop()}`;
+        body.appendChild(line);
+        if (t.predicate) {
+          const eq = document.createElement("span");
+          eq.className = "why-eq";
+          eq.textContent = t.predicate;
+          body.appendChild(eq);
+        }
+        const name = document.createElement("div");
+        name.className = "why-test";
+        name.textContent = `${r.test.split(".").pop()}: ${r.old} → ${r.new}`;
+        body.appendChild(name);
+        li.append(mark, body);
+        list.appendChild(li);
+      });
+      box.appendChild(list);
+    }
+
     function renderAttempt() {
       const a = state.attemptData;
       $("selected-attempt-tag").textContent = a ? a.id : "none selected";
@@ -915,7 +1018,7 @@
         clearEl($("verdict-reasons"));
         clearEl($("grid-body"));
         $("tab-prompt").textContent = "";
-        $("tab-diff").textContent = "";
+        $("tab-diff").textContent = "Run an agent to see the code it changed.";
         $("tab-transcript").textContent = "";
         return;
       }
@@ -934,6 +1037,8 @@
         li.textContent = "0 lessons recalled — baseline run without prior review memory.";
         memList.appendChild(li);
       }
+
+      renderWhy(a);
 
       const reasonsEl = $("verdict-reasons");
       clearEl(reasonsEl);
@@ -991,6 +1096,7 @@
         return;
       }
       section.style.display = "";
+      state.spec = spec;
       $("spec-prompt").textContent = spec.prompt || "(no prompt)";
 
       const body = $("spec-tests-body");
@@ -1008,6 +1114,55 @@
         else old.textContent = "-";
         tr.append(kind, name, old);
         body.appendChild(tr);
+        if (t.hint) {
+          const pr = document.createElement("tr");
+          pr.className = "pred-row";
+          const td = document.createElement("td");
+          td.colSpan = 3;
+          const card = document.createElement("div");
+          card.className = "pred";
+          const tag = document.createElement("span");
+          tag.className = "pred-tag";
+          tag.textContent = t.kind === "target" ? "must become true" : "must stay true";
+          const text = document.createElement("span");
+          text.textContent = t.hint;
+          card.append(tag, text);
+          if (t.predicate) {
+            const eq = document.createElement("code");
+            eq.className = "pred-eq";
+            eq.textContent = t.predicate;
+            card.appendChild(eq);
+          }
+          td.appendChild(card);
+          pr.appendChild(td);
+          body.appendChild(pr);
+        }
+      });
+
+      const codeWrap = $("spec-code-wrap");
+      const files = spec.code || [];
+      codeWrap.style.display = files.length ? "" : "none";
+      $("spec-code-path").textContent = files.map((f) => f.path).join(", ");
+      const codeEl = $("spec-code");
+      clearEl(codeEl);
+      files.forEach((f, i) => {
+        const lines = f.text.replace(/\n$/, "").split("\n");
+        if (files.length > 1) {
+          const head = document.createElement("span");
+          head.className = "diff-line diff-file";
+          head.textContent = (i ? "\n" : "") + "# " + f.path;
+          codeEl.appendChild(head);
+        }
+        lines.forEach((line, n) => {
+          const span = document.createElement("span");
+          span.className = "code-line";
+          const num = document.createElement("span");
+          num.className = "code-num";
+          num.textContent = String(n + 1);
+          span.appendChild(num);
+          span.appendChild(document.createTextNode(line || " "));
+          codeEl.appendChild(span);
+        });
       });
 
       const hints = $("spec-hints");
@@ -1033,7 +1188,7 @@
 
     async function loadReport() {
       if (!state.selectedProblem) return;
-      loadSpec();
+      await loadSpec();
       state.report = await api(`/api/report?problem=${encodeURIComponent(state.selectedProblem)}`);
       renderReport();
     }
@@ -1108,6 +1263,12 @@
       } catch (err) {
         showBanner(err.message, true);
       }
+    });
+
+    $("predicates-btn").addEventListener("click", () => {
+      const on = $("spec-tests").classList.toggle("show-pred");
+      $("predicates-btn").textContent = on ? "Hide predicates" : "Show predicates";
+      $("spec-pred-note").style.display = on ? "" : "none";
     });
 
     guardMemoryButtons();

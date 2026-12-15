@@ -18,8 +18,9 @@ from urllib.parse import parse_qs, urlparse
 
 from specful._utils import is_valid_id
 from specful.agents import load_agents
+from specful._utils import load_toml_file
 from specful.config import load_paths
-from specful.graders import GraderStore, leaked_strings
+from specful.graders import GraderStore, leaked_strings, problem_folder
 from specful.memory import load_hints
 from specful.validate import load_report
 from specful.errors import SpecfulError
@@ -99,6 +100,33 @@ def list_checkpoint_files() -> list[dict[str, str]]:
                 header_id = candidate
         items.append({"id": header_id, "file": path.name})
     return items
+
+
+_CODE_PATH_RE = re.compile(r"`([\w./-]+\.(?:py|html|js|ts|toml|json|cfg|txt))`")
+_MAX_CODE_BYTES = 40_000
+
+
+def problem_code(project_path: Path, grader: Any, limit: int = 3) -> list[dict[str, str]]:
+    """Project files the prompt names (in backticks), as they are at the base commit.
+
+    Read-only, straight from git. Grader files are never returned: they are not
+    in the project's history, and their names are skipped as well.
+    """
+    hidden = {f.dest for f in grader.files} | {Path(str(f.src)).name for f in grader.files}
+    found: list[dict[str, str]] = []
+    for rel in dict.fromkeys(_CODE_PATH_RE.findall(grader.prompt)):
+        if len(found) >= limit:
+            break
+        if rel in hidden or Path(rel).name in hidden or rel.startswith(("/", "..")) or "/../" in rel:
+            continue
+        proc = subprocess.run(
+            ["git", "show", f"{grader.base_commit}:{rel}"],
+            cwd=project_path, capture_output=True, text=True, check=False,
+        )
+        if proc.returncode != 0 or len(proc.stdout) > _MAX_CODE_BYTES:
+            continue
+        found.append({"path": rel, "text": proc.stdout})
+    return found
 
 
 class DashboardBackend:
@@ -190,15 +218,20 @@ class DashboardBackend:
             grader = GraderStore(graders_root, project).load(problem_id)
             hints = load_hints(grader)
             report = load_report(graders_root, problem_id)
+            # Optional [predicates]: a public, formal statement per test, for display only.
+            table = load_toml_file(problem_folder(grader) / "grader.toml", SpecfulError).get("predicates")
+            predicates = {k: v for k, v in (table or {}).items() if isinstance(v, str)} if isinstance(table, dict) else {}
         except SpecfulError as exc:
             return HTTPStatus.BAD_REQUEST, {"error": str(exc)}
         old = report.results if report else {}
         tests = [
-            {"test": t, "kind": kind, "old": old.get(t, ""), "hint": hints.get(t, "")}
+            {"test": t, "kind": kind, "old": old.get(t, ""), "hint": hints.get(t, ""),
+             "predicate": predicates.get(t, "")}
             for kind, names in (("behaviour", grader.behaviour_tests), ("target", grader.target_tests))
             for t in names
         ]
-        public_text = "\n".join([grader.prompt, *hints.values()])
+        code = problem_code(project.path, grader)
+        public_text = "\n".join([grader.prompt, *hints.values(), *predicates.values()])
         leaks = leaked_strings(public_text, grader.all_tests, grader.files)
         return HTTPStatus.OK, {
             "id": grader.problem_id,
@@ -209,6 +242,7 @@ class DashboardBackend:
             "tests": tests,
             "validation": report.to_dict() if report else None,
             "leak_check": {"passed": not leaks, "count": len(leaks)},
+            "code": code,
         }
 
     def post_validate(self, body: dict[str, Any]) -> tuple[int, Any]:

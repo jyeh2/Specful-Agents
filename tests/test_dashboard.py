@@ -210,6 +210,7 @@ class DashboardTests(unittest.TestCase):
         )
         self.assertTrue(spec["validation"]["valid"])
         self.assertEqual(spec["leak_check"], {"passed": True, "count": 0})
+        self.assertEqual(spec["code"], [])  # this prompt names no file
         raw = json.dumps(spec)
         self.assertNotIn("test_slow_list.py", raw)          # grader src file
         self.assertNotIn("tests_specful_slow_list", raw)    # grader dest path
@@ -217,6 +218,18 @@ class DashboardTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as ctx:
             urlopen(f"http://127.0.0.1:{self.port}/api/spec?problem=../etc")
         self.assertEqual(ctx.exception.code, HTTPStatus.BAD_REQUEST)
+
+    def test_problem_code_reads_named_files_at_base_but_never_grader_files(self) -> None:
+        from types import SimpleNamespace
+        from dashboard import problem_code
+        from specful.graders import GraderFile
+        base = subprocess.check_output(["git", "rev-parse", "HEAD~1"], cwd=self.portal, text=True).strip()
+        grader = SimpleNamespace(
+            base_commit=base,
+            prompt="Fix `app.py`; see `portal/tests_specful_slow_list.py`, `missing.py` and `../etc/passwd.py`.",
+            files=[GraderFile(src=Path("test_slow_list.py"), dest="portal/tests_specful_slow_list.py")],
+        )
+        self.assertEqual(problem_code(self.portal, grader), [{"path": "app.py", "text": "VALUE = 51\n"}])
 
     def test_validation_rejects_bad_ids(self) -> None:
         for bad_url in (
