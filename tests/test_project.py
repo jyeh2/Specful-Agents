@@ -10,6 +10,7 @@ import tempfile
 import textwrap
 import time
 import unittest
+from unittest import mock
 
 
 def _gone_soon(pid: int, wait: float = 3.0) -> bool:
@@ -246,3 +247,50 @@ class ProjectConnectorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InterleavedOutputTests(unittest.TestCase):
+    """Prints from tests (stdout) can land inside Django's result lines (stderr)."""
+
+    def test_parser_and_metrics_tolerate_interleaving(self) -> None:
+        from specful._utils import parse_metrics
+        from specful.project import _parse_django_output
+
+        output = "\n".join([
+            "test_01 (app.tests.T.test_01) ... Applying app.0001_initial... OK",
+            "ok",
+            "test_02 (app.tests.T.test_02) ... SPECFUL_METRIC queries 7",
+            "FAIL",
+            "test_03 (app.tests.T.test_03)",
+            "some stray print",
+            "Doc line. ... ok",
+            "test_04 (app.tests.T.test_04) ... weird outcome",
+            "test_05 (app.tests.T.test_05) ... skipped 'later'",
+        ])
+        ids = [f"app.tests.T.test_0{n}" for n in range(1, 6)]
+        self.assertEqual(
+            _parse_django_output(output, ids, timed_out=False),
+            dict(zip(ids, ["pass", "fail", "pass", "error", "skip"])),
+        )
+        self.assertEqual(parse_metrics(output), {"queries": 7.0})
+
+    def test_unbuffered_by_default_but_project_env_wins(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            _init_git_repo(repo)
+            script = repo / "env.py"
+            script.write_text("import os\nprint('UNBUF=' + os.environ.get('PYTHONUNBUFFERED', ''))\n")
+            cfg = Path(tmp) / "c.toml"
+            for extra, expected in (("", "UNBUF=1"), ('\n[project.env]\nPYTHONUNBUFFERED = "0"\n', "UNBUF=0")):
+                cfg.write_text(textwrap.dedent(f"""
+                    [project]
+                    name = "demo"
+                    path = "{repo}"
+                    framework = "django"
+                    test_command = ["{sys.executable}", "{script}"]
+                    """) + extra)
+                with mock.patch.dict(os.environ):
+                    os.environ.pop("PYTHONUNBUFFERED", None)
+                    run = load_project(cfg).run_tests(["a.b.c"])
+                self.assertIn(expected, run.output)

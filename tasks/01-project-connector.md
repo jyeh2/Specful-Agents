@@ -56,6 +56,8 @@ class TestRun:
    through a shell.
    - It runs in `cwd`, or in `project.path` when `cwd` is None.
    - The environment is the current one, with `project.env` added on top.
+     `PYTHONUNBUFFERED=1` is set unless the current environment or
+     `project.env` sets it (amended 2026-12-15).
 5. Each test id must be a full method id with at least three dotted parts,
    such as `myapp.api.tests.LeaderboardTests.test_01_order`. If any id is
    shorter, or the list is empty, raise `ProjectError` before running
@@ -83,6 +85,13 @@ class TestRun:
    | `ERROR` | `"error"` |
    | `skipped` followed by anything | `"skip"` |
    | anything else | `"error"` |
+
+   Output a test prints can land inside its result line, after ` ... `
+   (stdout and stderr interleave). When the text after ` ... ` isn't one of
+   `ok`, `FAIL`, `ERROR`, `skipped…`, `expected failure` or `unexpected
+   success`, the outcome is the first such word on a later line before the
+   next test line; if there's none, the status is `"error"` as above
+   (amended 2026-12-15).
 8. When a class's `setUpClass` fails, Django prints a line such as
    `setUpClass (myapp.api.tests.LeaderboardTests) ... ERROR`. Every
    requested test in that class that has no line of its own is then

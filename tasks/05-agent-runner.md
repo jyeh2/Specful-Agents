@@ -74,7 +74,9 @@ class Attempt:
 5. **The agent sees only the prompt.**
    - The command runs with the sandbox as its working folder.
    - Its environment is the current one, plus `project.env`, minus every
-     variable whose name starts with `SPECFUL_`.
+     variable whose name starts with `SPECFUL_`, minus `SNYK_TOKEN`, and
+     minus every variable Specful itself loaded (importing Cognee loads
+     `.env`, with the LLM key, into the environment) (amended 2026-12-15).
    - Grader files are never in the sandbox while the agent runs.
 6. Everything the agent prints (both streams, in order) is saved to
    `work_dir/transcripts/<attempt id>.log`.

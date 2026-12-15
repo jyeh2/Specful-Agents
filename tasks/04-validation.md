@@ -57,6 +57,8 @@ load_report(graders_root: Path, problem_id: str) -> ValidationReport | None
 5. **Metrics.** An output line matching `^SPECFUL_METRIC (\S+) (-?\d+(\.\d+)?)$`
    records a metric, for example `SPECFUL_METRIC queries 57`. If the same
    name appears more than once, the last value wins. Values are floats.
+   The text after the last ` ... ` of a line is also read this way, for a
+   metric printed inside a test's result line (amended 2026-12-15).
 6. The report is saved as JSON (from `to_dict()`) at
    `<graders root>/<problem id>/validation.json`, replacing any earlier one.
    - `load_report` reads it back as an equal `ValidationReport`.

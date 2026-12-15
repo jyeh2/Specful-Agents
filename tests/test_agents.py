@@ -106,6 +106,14 @@ class RunAttemptTests(unittest.TestCase):
         self.assertTrue(attempt.started_at.endswith("Z"))
         self.assertTrue(attempt.sandbox_path.is_dir())  # kept for the judge
 
+    def test_denylisted_env_never_reaches_agent(self) -> None:
+        from specful._utils import AGENT_ENV_DENYLIST
+        agent = self._agent("envdump", "import os; print(sorted(k for k in os.environ if k.endswith('_SECRETISH') or k == 'SNYK_TOKEN'))")
+        with mock.patch.dict(os.environ, {"SNYK_TOKEN": "x", "LOADED_SECRETISH": "y", "OTHER_SECRETISH": "z"}), \
+                mock.patch("specful.agents.AGENT_ENV_DENYLIST", AGENT_ENV_DENYLIST | {"LOADED_SECRETISH"}):
+            attempt = run_attempt(self.project, self.grader, agent, self.work, "env-1")
+        self.assertIn("['OTHER_SECRETISH']", attempt.transcript_path.read_text())
+
     def test_prompt_file_and_default_prompt(self) -> None:
         agent = self._agent("reader", "import sys; print(open(sys.argv[1]).read())")
         agent.command = [sys.executable, agent.command[1], "{prompt_file}"]
