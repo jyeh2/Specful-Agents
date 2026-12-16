@@ -502,11 +502,23 @@ def main(argv: list[str] | None = None) -> int:
         help="Path to specful.toml (defaults to ../specful.toml if present)",
     )
     parser.add_argument("--port", type=int, default=8765, help="Port on 127.0.0.1")
+    tape_group = parser.add_mutually_exclusive_group()
+    tape_group.add_argument("--record", type=Path, metavar="DIR", help="run live and save every answer to DIR")
+    tape_group.add_argument("--replay", type=Path, metavar="DIR", help="serve the answers saved in DIR, in order")
+    parser.add_argument("--replay-delay", type=float, default=1.5, help="seconds a replayed run takes")
     args = parser.parse_args(argv)
 
     backend = DashboardBackend(args.config)
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(backend))
-    print(f"Specful dashboard listening at http://127.0.0.1:{args.port} (config: {backend.config_path})")
+    handler = make_handler(backend)
+    mode = ""
+    if args.record or args.replay:
+        from dashboard_replay import Tape, wrap_handler  # noqa: PLC0415
+
+        mode = "record" if args.record else "replay"
+        handler = wrap_handler(handler, Tape(args.record or args.replay, mode, args.replay_delay))
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), handler)
+    print(f"Specful dashboard listening at http://127.0.0.1:{args.port} (config: {backend.config_path})"
+          + (f" [{mode}: {args.record or args.replay}]" if mode else ""))
     try:
         server.serve_forever()
     except KeyboardInterrupt:
