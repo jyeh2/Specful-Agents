@@ -1,74 +1,56 @@
-# Specful on a real production app
+# Specful on a production app
 
-December 2026. Specful was run on a real Django 4.2 / Django REST Framework
-web app in production use. The app's code, data and tests are private, so
-this report gives only the method and the numbers. Problems are labelled
-by letter instead of by endpoint.
+I ran Specful on a Django 4.2 web app that is in production use. The app's
+code, data and tests are private. This report gives my method and my
+numbers, and it labels each problem with a letter.
 
-## Questions
+## What I tested
 
-1. Can a coding agent redo performance fixes that a developer made by hand,
-   without changing behaviour?
-2. Does Specful's memory (Cognee) stop the agent repeating a mistake it was
-   told about?
-3. Is Cognee's recall better than pasting every past lesson into the prompt?
+I asked three questions. Can a coding agent redo speed fixes that I made by
+hand? Does Specful's memory stop the agent from repeating a known mistake?
+Does Cognee recall lessons better than a prompt that pastes in every lesson?
 
-## Problems
+## How I built the problems
 
-Eleven endpoints (lists, leaderboards, histories) had an N+1 query pattern, and each had been fixed by
-hand. For example, problem A ran **120 SQL queries per request** with 13
-rows listed. Each fix came with its own tests, written from a spec before
-or alongside the fix. Each hand-made fix became one Specful problem:
+Eleven endpoints in the app ran one database query per row, and I had fixed
+each one by hand. Endpoint A ran 120 SQL queries for a list of 13 rows. I
+turned each of my fixes into a Specful problem.
 
-- **Old code:** the commit just before the fix. Agents start here.
-- **Hidden checks:** the fix's own tests. One target test (the query count
-  must not grow with the number of rows) and 9–22 behaviour tests (fields,
-  values, types, order, permissions, status codes, headers, known errors
-  kept as they were). Tests for behaviour that a fix changed *on purpose*
-  are left out, since they are not part of the speed fix (2 problems, 5
-  tests).
-- **Prompt:** issue-style, from the spec: "this endpoint runs queries for
-  every row; make the count constant; keep every response exactly as it
-  is". The agent never sees the tests, their names or file paths, and
-  Specful checks the prompt for leaks.
-- **Validity:** `specful validate` confirmed, for all 11, that every
-  behaviour test passes on the old code and the target test fails.
-- **Hand-made fix:** replayed through Specful and judged like an agent.
-  All 11 final hand-made fixes were accepted.
+The agent starts from the commit before my fix. Specful judges its change
+with the tests I wrote for that fix. One target test checks that the query
+count stays the same as the list grows. Between 9 and 22 behaviour tests
+check fields, values, order, permissions and status codes. I left out 5
+tests in 2 problems because those fixes changed behaviour on purpose.
 
-**Agent:** Specful's Novita agent (`deepseek/deepseek-v4.1-flash`), given
-the backend folders as context (about 47k tokens in, about 50k out per run).
-**Verdict:** accepted only if every behaviour test still passes and the
-target test now passes.
+The agent gets a short prompt written like an issue. The prompt says that
+the endpoint is slow and that its responses must stay the same. The agent
+never sees the tests or their names. `specful validate` confirmed that each
+behaviour test passes on the old code and each target test fails. Specful
+also accepted all 11 of my final fixes when it replayed them.
 
-## 1. The agent redoes most fixes
+The agent is Specful's Novita agent with the model
+`deepseek/deepseek-v4.1-flash`. It reads about 47k tokens of backend code
+and writes about 50k tokens per run. Specful accepts a run only if the
+target test and all behaviour tests pass.
 
-Three cold runs (no memory) per new problem:
+## The agent redid most of my fixes
 
-| | Problems | Accepted runs |
-|---|---|---|
-| Solved every time | 8 of 10 | 24 / 24 |
-| Solved sometimes | 1 of 10 | 1 / 3 |
-| Never solved | 1 of 10 | 0 / 3 |
+I ran the agent three times on each of the 10 newer problems, with no
+memory. It solved 8 of those problems in all 3 runs. It solved one problem
+in 1 of 3 runs and another in none.
 
-On problem A, the first hand-made version was **rejected** by Specful (120
-→ 4 queries, but 2 of 15 behaviour tests failed). By hand, those two
-changes had needed a 100-dataset comparison to find.
+Specful also rejected my own first fix for problem A. That fix cut the
+queries from 120 to 4, but it failed 2 of 15 behaviour tests. I had needed
+a comparison over 100 datasets to find those 2 changes by hand.
 
-## 2. Memory: does a lesson stop a repeated mistake?
+## Memory and repeated mistakes
 
-The three problems where the agent makes mistakes (A, B, C) were run about
-30 times per arm, in three arms that took turns:
-
-- **none:** no lessons.
-- **Cognee:** Cognee memory holds every seed lesson for all three
-  problems; the prompt gets what Cognee recalls for this problem.
-- **paste:** the same lessons, all of them, pasted into the prompt.
-
-Seed lessons came from earlier rejected attempts (the agent's own, and on
-A the first hand-made version). Each run started from the same memory;
-nothing carried over between runs. A run "repeated a mistake" if it failed
-a behaviour check that a seed lesson was about.
+I ran problems A, B and C about 30 times in each of three arms. The "none"
+arm had no lessons. The "Cognee" arm recalled lessons from a Cognee store
+that held all 9 seed lessons. The "paste" arm put all 9 lessons into the
+prompt. The seed lessons came from earlier rejected attempts, and each run
+started from the same memory. A run counts as a repeat if it failed a check
+that a seed lesson covered.
 
 | Problem | Arm | Accepted | Repeated a seeded mistake |
 |---|---|---|---|
@@ -82,52 +64,38 @@ a behaviour check that a seed lesson was about.
 | C | Cognee | 1 / 30 | 29 / 30 |
 | C | paste | 3 / 30 | 27 / 30 |
 
-- **When the lesson was specific, memory removed the repeated mistake.**
-  On A, repeated mistakes fell from 11 of 30 to 0 of 30, with Cognee and
-  with pasting (Fisher exact, p = 0.0003 each). A's lessons were written
-  as instructions, such as "the total must round exactly like the model's
-  own total".
-- **A vague lesson did not help.** C's lesson only named the check
-  ("keep this behaviour as before: <the test's name, in words>"), and runs
-  with it did no better. B's lessons were of the same kind: fewer
-  repeats with memory, but not significant (p ≈ 0.3).
-- **Pooled over A–C:** repeated mistakes 55% (none), 45% (Cognee), 40%
-  (paste), not significant (p = 0.23 and 0.07).
-- **Cognee vs paste:** no measurable difference here. With 9 lessons in
-  all, pasting them is cheap; Cognee's selective recall should matter with
-  a long history, which this run did not test.
-- **Speed held:** every accepted run made the endpoint constant (problem A:
-  120 → 4–11 queries).
+On A, repeated mistakes fell from 11 of 30 to 0 of 30 in both memory arms
+(Fisher exact test, p = 0.0003). The lessons for A told the agent what to
+do, for example "the total must round like the model's own total". On B,
+the memory arms repeated the mistake less often, but the gap was not
+significant (p ≈ 0.3). On C, memory did not help. Its lesson only named the
+failed check and gave no instruction.
 
-**Takeaway:** memory works as well as its lessons. Specful's lessons come
-from each check's public hint, so a problem's hints should say what to do,
-not only what was checked.
+Across the three problems, the agent repeated a seeded mistake in 55% of
+runs with no memory, 45% with Cognee and 40% with paste. Neither gap is
+significant (p = 0.23 and p = 0.07). Cognee and paste performed about the
+same with only 9 lessons. Every accepted run on A kept the query count
+constant, at 4 to 11 queries.
 
 ## Cost
 
-267 benchmark runs plus 30 warm-up runs, about $22 of Novita credit in all
-(about $0.07 per run; Cognee recall about $0.001 per run). Runs were capped
-by counting each answer's tokens, because the provider's balance updates
-late.
+I spent about $22 of Novita credit on 297 runs. A run cost about $0.07, and
+a Cognee recall cost about $0.001. My runner counted each answer's tokens to
+stay within budget. Novita updates its balance late, so the runner could not
+rely on it.
 
-## Changes to Specful from this work
+## Changes to Specful
 
-A real repository broke assumptions the small demo app hadn't tested. The
-fixes are generic:
+The larger codebase exposed five gaps in Specful. I fixed each one in a
+general way.
 
-1. **Streamed answers and retries.** Slow answers were cut off at about
-   three minutes: 7 of the first 9 runs returned nothing. The agent now
-   streams, and retries dropped connections, 429s and 5xx errors.
-   Afterwards, 0 of 297 runs were lost.
-2. **Chosen context.** By default, the agent sent the first 64 KiB of
-   tracked files and skipped any file over 24 KiB. On this app, that dropped
-   the very file to fix. `--include`, `--max-context-kb` and `--max-file-kb`
-   now choose what the model sees.
-3. **Search/replace edits.** The model can change a large file without
-   echoing all of it back. All edits are checked before anything is written,
-   so a bad replacement leaves every file as it was.
-4. **A project's own memory.** A `[memory] root` setting in `specful.toml`
-   gives each project its own Cognee store, so one project's lessons never
-   reach another's prompts.
-5. **Token usage.** The agent logs each answer's token counts
-   (`novita-usage`), so a benchmark can keep to a budget.
+1. The agent streams its answer and retries dropped connections and server
+   errors. Before this change, 7 of the first 9 runs timed out after about
+   three minutes. None of the 297 runs in this report was lost.
+2. The flags `--include`, `--max-context-kb` and `--max-file-kb` choose the
+   code that the model sees. The old defaults skipped the very file that
+   needed the fix.
+3. The model can edit a large file with search and replace. Specful checks
+   every edit before it writes anything.
+4. A `[memory] root` setting gives each project its own Cognee store.
+5. The agent logs its token counts, so a benchmark can keep to a budget.
