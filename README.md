@@ -90,6 +90,26 @@ work = "./specful-work"      # sandboxes, transcripts, results database
 command = ["opencode", "run", "{prompt}"]
 ```
 
+Optional settings for a real-size project:
+
+```toml
+[project]
+copy_untracked = ["app/migrations"]   # untracked files the tests need
+
+[memory]
+root = "./.specful-memory"   # this project's own Cognee store (default: shared)
+
+[agents.novita]   # built-in agent; reads NOVITA_API_KEY from env or .env
+command = ["/abs/path/to/python", "/abs/path/to/specful/novita_agent.py",
+           "--prompt-file", "{prompt_file}",
+           "--include", "app/", "--include", "AGENTS.md",   # what the model sees
+           "--max-context-kb", "200", "--max-file-kb", "64"]
+timeout = 600
+```
+
+The Novita agent streams its answer and retries dropped connections, so a
+slow model isn't cut off, and it can edit large files by search/replace.
+
 Use an absolute path for the test command's Python: tests run in a fresh
 sandbox copy, which has only the files git tracks. A grader is a folder with
 `grader.toml`, `prompt.md` and its test files; see `tasks/02-grader-store.md`.

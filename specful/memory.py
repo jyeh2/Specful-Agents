@@ -50,12 +50,17 @@ class Memory(Protocol):
 class CogneeMemory:
     """Memory backed by the cognee package (graph + vector index)."""
 
-    def __init__(self) -> None:
+    def __init__(self, root: Path | None = None) -> None:
         # Cognee's session memory replays earlier answers to similar questions
         # (even across processes); Specful wants fresh answers from the graph.
         # (A CACHING line in .env still wins: Cognee lets .env override.)
         before = dict(os.environ)
         os.environ["CACHING"] = "false"
+        if root is not None:
+            # A project's own memory folder ([memory].root): Cognee reads
+            # these at import; they are set again below for an earlier import.
+            os.environ["SYSTEM_ROOT_DIRECTORY"] = str(root / "system")
+            os.environ["DATA_ROOT_DIRECTORY"] = str(root / "data")
         try:
             import cognee  # noqa: PLC0415 - the only place cognee is imported
         except ImportError as exc:
@@ -68,6 +73,14 @@ class CogneeMemory:
                 name for name, value in os.environ.items() if before.get(name) != value
             )
         self._cognee = cognee
+        if root is not None:
+            cognee.config.system_root_directory(str(root / "system"))
+            cognee.config.data_root_directory(str(root / "data"))
+            # A new folder has no databases yet; setup creates them (and does
+            # nothing when they already exist).
+            from cognee.modules.engine.operations.setup import setup  # noqa: PLC0415
+
+            self._call(setup)
 
     def _call(self, coro_factory) -> Any:
         # Cognee and LiteLLM sometimes print to stdout (e.g. LiteLLM's error

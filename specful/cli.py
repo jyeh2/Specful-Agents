@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from specful._utils import is_valid_id
 from specful.agents import load_agents, run_attempts
-from specful.config import load_paths
+from specful.config import load_memory_root, load_paths
 from specful.errors import SpecfulError, SpecfulMemoryError
 from specful.graders import GraderStore
 from specful.judge import judge
@@ -91,7 +91,7 @@ class Context:
         if self._memory is None:
             from specful.memory import CogneeMemory
 
-            self._memory = CogneeMemory()
+            self._memory = CogneeMemory(load_memory_root(self.config))
         return self._memory
 
 
