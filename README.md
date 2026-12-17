@@ -108,7 +108,8 @@ timeout = 600
 ```
 
 The Novita agent streams its answer and retries dropped connections, so a
-slow model isn't cut off, and it can edit large files by search/replace.
+slow model isn't cut off, and it can edit large files by search/replace. See
+`docs/real-app-benchmark.md` for a run on a production app.
 
 Use an absolute path for the test command's Python: tests run in a fresh
 sandbox copy, which has only the files git tracks. A grader is a folder with
@@ -126,6 +127,7 @@ Tests: `python -m unittest discover -s tests -t .`
 | `DESIGN.md` | The design: process, internals, commands, scope |
 | `SPONSORS.md` | How Specful uses Cognee and Entire (required) and Snyk (bonus) |
 | `data/` | Sample notes for memory |
+| `docs/` | Write-ups, e.g. `real-app-benchmark.md` |
 | `AGENTS.md`, `GEMINI.md` | Agent instructions (identical) |
 
 Status (2026-12-15): briefs 1–7 and 9 are built. Brief 8 (a Snyk finding to
